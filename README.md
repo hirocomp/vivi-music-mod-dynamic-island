@@ -128,27 +128,6 @@
 
 ---
 
-### 🟢 V1 — Spotify
-**📦 Spotify Package Identity**
-
-- 🎵 Uses the Spotify package identity.
-- 🏝️ Enables Dynamic Island-style music features on compatible devices.
-- ✨ Provides the standard Vivi Music Mod experience.
-
-### 🔵 V2 — QQ MUSIC
-**📦 QQ Music Package Identity**
-
-- 🎵 Uses the QQ Music package identity.
-- 🏝️ Enables Dynamic Island-style music features through QQ Music compatibility.
-- 🔄 Replaces the previous Apple Music-based variant.
-
-### 🟣 V3 — LUNA MUSIC
-**📦 Luna Music Player Package Identity**
-
-- 🎵 Uses the Luna Music Player package identity.
-- 🏝️ Enables Dynamic Island-style music features through Luna Music compatibility.
-- ✨ Designed for devices that support Luna Music Player's pop-ups and capsule controls.
-
 ---
 
 ### ⚙️・HOW DOES IT WORK?
@@ -161,9 +140,7 @@ Each variant makes Vivi Music use a different music player identity, allowing yo
 - 🎶 Music capsule controls.
 - 🎨 System-integrated music notifications.
 
-The best variant depends on which music player identities your device supports.
-
----
+>The best variant depends on which music player identities your device supports.
 
 ### ⚠️・IMPORTANT UPDATE
 
