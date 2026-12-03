@@ -93,6 +93,7 @@ constructor(
                         }
                 }
 
+                PlaylistSongSortType.DURATION -> filteredSongs.sortedBy { it.song.song.duration }
                 PlaylistSongSortType.PLAY_TIME -> filteredSongs.sortedBy { it.song.song.totalPlayTime }
             }.reversed(sortDescending && sortType != PlaylistSongSortType.CUSTOM)
         }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())

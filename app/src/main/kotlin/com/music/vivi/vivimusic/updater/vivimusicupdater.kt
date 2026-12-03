@@ -58,7 +58,6 @@ import androidx.work.workDataOf
 import com.music.vivi.BuildConfig
 import com.music.vivi.R
 import com.music.vivi.vivimusic.updater.downloadmanager.UpdateDownloadWorker
-import com.music.vivi.vivimusic.updater.downloadmanager.DownloadNotificationManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -137,10 +136,6 @@ fun UpdateScreen(navController: NavHostController) {
 
     val currentVersion = BuildConfig.VERSION_NAME
     val autoUpdateCheckEnabled = getAutoUpdateCheckSetting(context)
-
-    LaunchedEffect(Unit) {
-        DownloadNotificationManager.initialize(context)
-    }
 
     // Observe WorkManager for download progress
     LaunchedEffect(Unit) {
@@ -315,7 +310,7 @@ fun UpdateScreen(navController: NavHostController) {
                                                 }
                                             } else {
                                                 val targetApkName = if (BuildConfig.FLAVOR.contains("foss", ignoreCase = true)) "izzydroid-universal-foss-release.apk" else "vivi.apk"
-                                                val urlToDownload = currentStatus.apkUrl ?: "https://github.com/hirocomp/vivi-music-mod-dynamic-island/releases/download/${currentStatus.version}/$targetApkName"
+                                                val urlToDownload = currentStatus.apkUrl ?: "https://github.com/hirocomp/Vivi-Music-Mod/releases/download/${currentStatus.version}/$targetApkName"
                                                 
                                                 if (BuildConfig.FLAVOR.contains("foss", ignoreCase = true)) {
                                                     val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(urlToDownload))
@@ -496,11 +491,11 @@ fun UpdateScreen(navController: NavHostController) {
                                         val rawVersion = currentStatus.version
                                         val displayVer = when {
                                             rawVersion.startsWith("b", ignoreCase = true) -> rawVersion.uppercase()
-                                            rawVersion.startsWith("v", ignoreCase = true) -> rawVersion.uppercase()
-                                            else -> "V${rawVersion.uppercase()}"
+                                            rawVersion.startsWith("v", ignoreCase = true) -> rawVersion.drop(1)
+                                            else -> rawVersion
                                         }
                                         Text(
-                                            text = "VIVI MUSIC VERSION $displayVer",
+                                            text = "VIVI MUSIC VERSION ${displayVer}_${BuildConfig.UPDATE_VARIANT}",
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onBackground
@@ -690,18 +685,6 @@ fun saveUpdateNotificationsSetting(context: Context, enabled: Boolean) {
     sharedPrefs.edit().putBoolean(KEY_UPDATE_NOTIFICATIONS, enabled).apply()
 }
 
-const val KEY_DOWNLOAD_NOTIFICATIONS = "download_notifications"
-
-fun getDownloadNotificationsSetting(context: Context): Boolean {
-    val sharedPrefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    return sharedPrefs.getBoolean(KEY_DOWNLOAD_NOTIFICATIONS, true)
-}
-
-fun saveDownloadNotificationsSetting(context: Context, enabled: Boolean) {
-    val sharedPrefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    sharedPrefs.edit().putBoolean(KEY_DOWNLOAD_NOTIFICATIONS, enabled).apply()
-}
-
 fun saveLastCheckedTime(context: Context, timestamp: String) {
     val sharedPrefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     sharedPrefs.edit().putString(KEY_LAST_CHECKED_TIME, timestamp).apply()
@@ -811,7 +794,7 @@ suspend fun checkForUpdate(
 ) {
     withContext(Dispatchers.IO) {
         try {
-            val url = URL("https://api.github.com/repos/hirocomp/vivi-music-mod-dynamic-island/releases")
+            val url = URL("https://api.github.com/repos/hirocomp/Vivi-Music-Mod/releases")
             val json = url.openStream().bufferedReader().use { it.readText() }
             val releases = JSONArray(json)
             
@@ -860,7 +843,7 @@ suspend fun checkForUpdate(
                     var imageUrl: String? = null
                     try {
                         val changelogUrl =
-                            URL("https://github.com/hirocomp/vivi-music-mod-dynamic-island/releases/download/$tagWithPrefix/changelog.json?t=${System.currentTimeMillis()}")
+                            URL("https://github.com/hirocomp/Vivi-Music-Mod/releases/download/$tagWithPrefix/changelog.json?t=${System.currentTimeMillis()}")
                         val changelogJson = changelogUrl.openStream().bufferedReader().use { it.readText() }
                         val changelogData = JSONObject(changelogJson)
 

@@ -6,9 +6,15 @@ package com.music.vivi.ui.screens.equalizer
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.media.audiofx.AudioEffect
 import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -23,6 +29,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -33,11 +41,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,14 +59,35 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.vivi.LocalPlayerConnection
 import com.music.vivi.R
+import com.music.vivi.constants.ModAutoEqEnabledKey
+import com.music.vivi.eq.data.AutoEqProfile
 import com.music.vivi.eq.data.SavedEQProfile
+import com.music.vivi.eq.data.EQProfileRepository
+import com.music.vivi.utils.rememberPreference
 import timber.log.Timber
+
+private data class ConnectedBluetoothDevice(
+    val audioDevice: AudioDeviceInfo,
+    val name: String,
+    val assignedProfileId: String?
+)
+
+private fun getConnectedBluetoothDevices(audioManager: AudioManager): List<AudioDeviceInfo> =
+    audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        .filter {
+            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+        }
+        .distinctBy(EQProfileRepository::deviceKey)
 
 /**
  * EQ Screen - Manage and select EQ profiles
@@ -70,9 +101,60 @@ fun EqScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val (autoEqEnabled) = rememberPreference(ModAutoEqEnabledKey, defaultValue = false)
     val playerConnection = LocalPlayerConnection.current
+    val audioManager = context.getSystemService(AudioManager::class.java)
+    var bluetoothAudioDevices by remember {
+        mutableStateOf(emptyList<AudioDeviceInfo>())
+    }
+    var deviceAssignmentRevision by remember { mutableStateOf(0) }
+
+    DisposableEffect(audioManager) {
+        fun refreshBluetoothDevices() {
+            bluetoothAudioDevices = getConnectedBluetoothDevices(audioManager)
+        }
+
+        val deviceCallback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+                refreshBluetoothDevices()
+            }
+
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+                refreshBluetoothDevices()
+            }
+        }
+
+        refreshBluetoothDevices()
+        audioManager.registerAudioDeviceCallback(
+            deviceCallback,
+            Handler(Looper.getMainLooper())
+        )
+        onDispose {
+            audioManager.unregisterAudioDeviceCallback(deviceCallback)
+        }
+    }
+
+    val connectedBluetoothDevices = remember(bluetoothAudioDevices, deviceAssignmentRevision) {
+        bluetoothAudioDevices.map { device ->
+            ConnectedBluetoothDevice(
+                audioDevice = device,
+                name = device.productName?.toString()?.takeIf(String::isNotBlank)
+                    ?: context.getString(R.string.mod_bluetooth_audio_device),
+                assignedProfileId = viewModel.profileAssignedToDevice(device)
+            )
+        }
+    }
 
     var showError by remember { mutableStateOf<String?>(null) }
+    var profileToEdit by remember { mutableStateOf<SavedEQProfile?>(null) }
+    var profileForDeviceSelection by remember { mutableStateOf<SavedEQProfile?>(null) }
+
+    fun assignProfileToDevice(device: AudioDeviceInfo, profileId: String?) {
+        viewModel.assignProfileToDevice(device, profileId) {
+            deviceAssignmentRevision++
+            playerConnection?.service?.refreshEqForCurrentOutputDevice()
+        }
+    }
 
     // Activity result launcher for system equalizer
     val activityResultLauncher = rememberLauncherForActivityResult(
@@ -126,7 +208,10 @@ fun EqScreen(
     EqScreenContent(
         profiles = state.profiles,
         activeProfileId = state.activeProfileId,
+        bluetoothDevices = connectedBluetoothDevices,
         onProfileSelected = { viewModel.selectProfile(it) },
+        onAssignProfileToDevice = ::assignProfileToDevice,
+        onChooseDeviceForProfile = { profileForDeviceSelection = it },
         onImportCustomEQ = {
             // Launch file picker for .txt files
             filePickerLauncher.launch("text/plain")
@@ -155,8 +240,82 @@ fun EqScreen(
         onNavigateToAxion = {
             navController?.navigate("settings/equalizer")
         },
-        onDeleteProfile = { viewModel.deleteProfile(it) }
+        onEditProfile = { profileToEdit = it },
+        onDeleteProfile = { viewModel.deleteProfile(it) },
+        autoEqEnabled = autoEqEnabled,
+        autoEqQuery = state.autoEqQuery,
+        autoEqResults = state.autoEqResults,
+        isAutoEqSearching = state.isAutoEqSearching,
+        autoEqError = state.autoEqError,
+        onAutoEqQueryChange = viewModel::searchAutoEq,
+        onAutoEqProfileSelected = viewModel::applyAutoEqProfile
     )
+
+    profileForDeviceSelection?.let { profile ->
+        AlertDialog(
+            onDismissRequest = { profileForDeviceSelection = null },
+            title = { Text(stringResource(R.string.mod_choose_eq_device_title)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = stringResource(R.string.mod_choose_eq_device_message),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    connectedBluetoothDevices.forEach { device ->
+                        val assignmentStatus = when {
+                            device.assignedProfileId == profile.id ->
+                                R.string.mod_eq_profile_assigned_to_device
+                            device.assignedProfileId != null ->
+                                R.string.mod_eq_other_profile_assigned_to_device
+                            else -> R.string.mod_eq_no_profile_assigned_to_device
+                        }
+                        ListItem(
+                            headlineContent = { Text(device.name) },
+                            supportingContent = { Text(stringResource(assignmentStatus)) },
+                            modifier = Modifier.clickable {
+                                assignProfileToDevice(
+                                    device.audioDevice,
+                                    if (device.assignedProfileId == profile.id) null else profile.id
+                                )
+                                profileForDeviceSelection = null
+                            }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { profileForDeviceSelection = null }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            }
+        )
+    }
+
+    profileToEdit?.let { profile ->
+        AutoEqProfileEditorDialog(
+            profile = profile,
+            onDismiss = { profileToEdit = null },
+            onSave = { name, preamp, bands ->
+                viewModel.saveEditedProfileCopy(profile, name, preamp, bands) {
+                    profileToEdit = null
+                }
+            }
+        )
+    }
+
+    androidx.compose.runtime.LaunchedEffect(state.autoEqAppliedName) {
+        state.autoEqAppliedName?.let { profileName ->
+            Toast.makeText(
+                context,
+                context.getString(R.string.mod_autoeq_profile_applied, profileName),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
 
     // Error dialog
     if (showError != null) {
@@ -184,7 +343,7 @@ fun EqScreen(
                 Text(stringResource(R.string.error_title))
             },
             text = {
-                Text(stringResource(R.string.error_eq_apply_failed, state.error ?: ""))
+                Text(state.error.orEmpty())
             },
             confirmButton = {
                 TextButton(onClick = { viewModel.clearError() }) {
@@ -200,11 +359,22 @@ fun EqScreen(
 private fun EqScreenContent(
     profiles: List<SavedEQProfile>,
     activeProfileId: String?,
+    bluetoothDevices: List<ConnectedBluetoothDevice>,
     onProfileSelected: (String?) -> Unit,
+    onAssignProfileToDevice: (device: AudioDeviceInfo, profileId: String?) -> Unit,
+    onChooseDeviceForProfile: (SavedEQProfile) -> Unit,
     onImportCustomEQ: () -> Unit,
     onOpenSystemEqualizer: () -> Unit,
     onNavigateToAxion: () -> Unit,
-    onDeleteProfile: (String) -> Unit
+    onEditProfile: (SavedEQProfile) -> Unit,
+    onDeleteProfile: (String) -> Unit,
+    autoEqEnabled: Boolean,
+    autoEqQuery: String,
+    autoEqResults: List<AutoEqProfile>,
+    isAutoEqSearching: Boolean,
+    autoEqError: String?,
+    onAutoEqQueryChange: (String) -> Unit,
+    onAutoEqProfileSelected: (AutoEqProfile) -> Unit
 ) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
@@ -238,6 +408,24 @@ private fun EqScreenContent(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    when (bluetoothDevices.size) {
+                        1 -> Text(
+                            text = stringResource(
+                                R.string.mod_connected_audio_device,
+                                bluetoothDevices.first().name
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        in 2..Int.MAX_VALUE -> Text(
+                            text = stringResource(
+                                R.string.mod_connected_audio_devices,
+                                bluetoothDevices.size
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 Row {
                     IconButton(onClick = onNavigateToAxion) {
@@ -266,6 +454,57 @@ private fun EqScreenContent(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
+                if (autoEqEnabled) {
+                    item {
+                        OutlinedTextField(
+                            value = autoEqQuery,
+                            onValueChange = onAutoEqQueryChange,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            label = { Text(stringResource(R.string.mod_autoeq_search_hint)) },
+                            singleLine = true
+                        )
+                    }
+                    if (isAutoEqSearching) {
+                        item {
+                            androidx.compose.material3.LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                    items(autoEqResults, key = { it.path }) { profile ->
+                        ListItem(
+                            headlineContent = { Text(profile.name) },
+                            supportingContent = { Text("AutoEq") },
+                            modifier = Modifier.clickable { onAutoEqProfileSelected(profile) }
+                        )
+                    }
+                    if (autoEqError != null) {
+                        item {
+                            Text(
+                                text = stringResource(R.string.mod_autoeq_search_error, autoEqError),
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                    if (
+                        autoEqQuery.trim().length >= 2 &&
+                        autoEqResults.isEmpty() &&
+                        !isAutoEqSearching &&
+                        autoEqError == null
+                    ) {
+                        item {
+                            Text(
+                                text = stringResource(R.string.mod_autoeq_no_results),
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
                 // "No Equalization" option (always first)
                 item {
                     NoEqualizationItem(
@@ -283,6 +522,10 @@ private fun EqScreenContent(
                             profile = profile,
                             isSelected = activeProfileId == profile.id,
                             onSelected = { onProfileSelected(profile.id) },
+                            bluetoothDevices = bluetoothDevices,
+                            onAssignProfileToDevice = onAssignProfileToDevice,
+                            onChooseDeviceForProfile = onChooseDeviceForProfile,
+                            onEdit = { onEditProfile(profile) },
                             onDelete = { onDeleteProfile(profile.id) }
                         )
                     }
@@ -360,44 +603,142 @@ private fun EQProfileItem(
     profile: SavedEQProfile,
     isSelected: Boolean,
     onSelected: () -> Unit,
+    bluetoothDevices: List<ConnectedBluetoothDevice>,
+    onAssignProfileToDevice: (device: AudioDeviceInfo, profileId: String?) -> Unit,
+    onChooseDeviceForProfile: (SavedEQProfile) -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var isNameExpanded by remember(profile.id) { mutableStateOf(false) }
+    var nameOverflows by remember(profile.id, profile.name) { mutableStateOf(false) }
+    val isAssignedToConnectedDevice =
+        bluetoothDevices.any { it.assignedProfileId == profile.id }
 
     ListItem(
         headlineContent = {
-            Text(
-                text = profile.deviceModel,
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-            )
-        },
-        supportingContent = {
-            Text(
-                pluralStringResource(
-                    id = R.plurals.band_count,
-                    count = profile.bands.size,
-                    profile.bands.size
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(
+                    selected = isSelected,
+                    onClick = onSelected
                 )
-            )
-        },
-        leadingContent = {
-            RadioButton(
-                selected = isSelected,
-                onClick = onSelected
-            )
-        },
-        trailingContent = {
-            IconButton(onClick = { showDeleteDialog = true }) {
-                Icon(
-                    painter = painterResource(R.drawable.delete),
-                    contentDescription = stringResource(R.string.delete_profile_desc),
-                    tint = MaterialTheme.colorScheme.error
+                Text(
+                    text = profile.name,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(onClick = onSelected),
+                    maxLines = if (isNameExpanded) Int.MAX_VALUE else 1,
+                    overflow = TextOverflow.Clip,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    onTextLayout = { layoutResult ->
+                        if (!isNameExpanded && nameOverflows != layoutResult.hasVisualOverflow) {
+                            nameOverflows = layoutResult.hasVisualOverflow
+                        }
+                    }
                 )
+                if (nameOverflows || isNameExpanded) {
+                    val nameToggleDescription = stringResource(
+                        if (isNameExpanded) {
+                            R.string.mod_collapse_profile_name
+                        } else {
+                            R.string.mod_expand_profile_name
+                        }
+                    )
+                    IconButton(
+                        onClick = { isNameExpanded = !isNameExpanded },
+                        modifier = Modifier.semantics {
+                            contentDescription = nameToggleDescription
+                        }
+                    ) {
+                        Text(
+                            text = "...",
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         },
-        modifier = Modifier
-            .clickable(onClick = onSelected)
-            .padding(horizontal = 8.dp)
+        supportingContent = {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        enabled = bluetoothDevices.isNotEmpty(),
+                        onClick = {
+                            when (bluetoothDevices.size) {
+                                1 -> {
+                                    val device = bluetoothDevices.single()
+                                    onAssignProfileToDevice(
+                                        device.audioDevice,
+                                        if (device.assignedProfileId == profile.id) null else profile.id
+                                    )
+                                }
+                                in 2..Int.MAX_VALUE -> onChooseDeviceForProfile(profile)
+                            }
+                        }
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.bluetooth),
+                            contentDescription = stringResource(
+                                when (bluetoothDevices.size) {
+                                    0 -> R.string.mod_connect_device_to_assign_eq
+                                    1 -> if (bluetoothDevices.single().assignedProfileId == profile.id) {
+                                        R.string.mod_remove_eq_device_assignment
+                                    } else {
+                                        R.string.mod_assign_eq_to_device
+                                    }
+                                    else -> R.string.mod_choose_eq_device
+                                }
+                            ),
+                            tint = when {
+                                bluetoothDevices.isEmpty() ->
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                isAssignedToConnectedDevice -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                    IconButton(onClick = onEdit) {
+                        Icon(
+                            painter = painterResource(R.drawable.edit),
+                            contentDescription = stringResource(R.string.eq_edit_profile)
+                        )
+                    }
+                    IconButton(onClick = { showDeleteDialog = true }) {
+                        Icon(
+                            painter = painterResource(R.drawable.delete),
+                            contentDescription = stringResource(R.string.delete_profile_desc),
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+                Text(
+                    pluralStringResource(
+                        id = R.plurals.band_count,
+                        count = profile.bands.size,
+                        profile.bands.size
+                    )
+                )
+                val assignedDeviceNames = bluetoothDevices
+                    .filter { it.assignedProfileId == profile.id }
+                    .joinToString { it.name }
+                if (assignedDeviceNames.isNotEmpty()) {
+                    Text(
+                        text = stringResource(
+                            R.string.mod_eq_device_profile_assigned,
+                            assignedDeviceNames
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+        },
+        modifier = Modifier.padding(horizontal = 8.dp)
     )
 
     // Delete confirmation dialog
@@ -427,4 +768,5 @@ private fun EQProfileItem(
             }
         )
     }
+
 }

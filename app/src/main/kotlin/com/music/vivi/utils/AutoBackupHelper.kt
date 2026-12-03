@@ -7,6 +7,8 @@ package com.music.vivi.utils
 
 import android.content.ContentValues
 import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -46,8 +48,13 @@ object AutoBackupHelper {
         return dir
     }
 
-    fun performBackup(context: Context, backupType: String): Boolean {
+    fun performBackup(
+        context: Context,
+        backupType: String,
+        destinationTreeUri: Uri? = null
+    ): Boolean {
         val database = InternalDatabase.newInstance(context)
+        var tempFileForCleanup: File? = null
         try {
             val formatter = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
             val timestamp = LocalDateTime.now().format(formatter)
@@ -58,8 +65,8 @@ object AutoBackupHelper {
                 "auto_backup_${backupType}_$timestamp.backup"
             }
             
-            // Create a temporary file in cacheDir
-            val tempFile = File(context.cacheDir, fileName)
+            val tempFile = File.createTempFile("auto_backup_", ".backup", context.cacheDir)
+            tempFileForCleanup = tempFile
             
             FileOutputStream(tempFile).use { fos ->
                 fos.buffered().zipOutputStream().use { outputStream ->
@@ -87,8 +94,35 @@ object AutoBackupHelper {
                 }
             }
 
-            // Save the temp file to the final destination (public Download/vivimusic)
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            if (destinationTreeUri != null) {
+                val rootDocumentId = DocumentsContract.getTreeDocumentId(destinationTreeUri)
+                val rootDocumentUri = DocumentsContract.buildDocumentUriUsingTree(
+                    destinationTreeUri,
+                    rootDocumentId
+                )
+                val backupUri = DocumentsContract.createDocument(
+                    context.contentResolver,
+                    rootDocumentUri,
+                    "application/octet-stream",
+                    fileName
+                ) ?: throw java.io.IOException("Could not create backup in the selected folder")
+                try {
+                    val outputStream = context.contentResolver.openOutputStream(backupUri)
+                        ?: throw java.io.IOException("Could not open backup destination")
+                    outputStream.use { output ->
+                        tempFile.inputStream().use { input -> input.copyTo(output) }
+                    }
+                } catch (e: Exception) {
+                    try {
+                        if (!DocumentsContract.deleteDocument(context.contentResolver, backupUri)) {
+                            Timber.tag("AutoBackup").w("Could not remove partial backup: %s", backupUri)
+                        }
+                    } catch (cleanupError: Exception) {
+                        Timber.tag("AutoBackup").e(cleanupError, "Could not remove partial backup")
+                    }
+                    throw e
+                }
+            } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                 val resolver = context.contentResolver
                 val contentValues = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, fileName)
@@ -98,13 +132,17 @@ object AutoBackupHelper {
                 val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
                 if (uri != null) {
                     try {
-                        resolver.openOutputStream(uri)?.use { outputStream ->
+                        val outputStream = resolver.openOutputStream(uri)
+                            ?: throw java.io.IOException("Could not open backup destination")
+                        outputStream.use { output ->
                             tempFile.inputStream().use { inputStream ->
-                                inputStream.copyTo(outputStream)
+                                inputStream.copyTo(output)
                             }
                         }
                     } catch (e: Exception) {
-                        resolver.delete(uri, null, null)
+                        if (resolver.delete(uri, null, null) == 0) {
+                            Timber.tag("AutoBackup").w("Could not remove partial MediaStore backup: %s", uri)
+                        }
                         throw e
                     }
                 } else {
@@ -122,12 +160,12 @@ object AutoBackupHelper {
                 tempFile.copyTo(targetFile, overwrite = true)
             }
             
-            if (tempFile.exists()) {
-                tempFile.delete()
-            }
-
             // Clean up old backups of this type
-            cleanUpOldBackups(context, backupType)
+            if (destinationTreeUri != null) {
+                cleanUpOldTreeBackups(context, destinationTreeUri, backupType)
+            } else {
+                cleanUpOldBackups(context, backupType)
+            }
             Timber.tag("AutoBackup").d("Automatic backup completed successfully.")
             return true
         } catch (e: Exception) {
@@ -135,8 +173,50 @@ object AutoBackupHelper {
             Timber.tag("AutoBackup").e(e, "Automatic backup failed")
             return false
         } finally {
+            tempFileForCleanup?.let { tempFile ->
+                if (tempFile.exists() && !tempFile.delete()) {
+                    Timber.tag("AutoBackup").w("Could not remove temporary backup: %s", tempFile)
+                }
+            }
             database.close()
         }
+    }
+
+    private fun cleanUpOldTreeBackups(
+        context: Context,
+        treeUri: Uri,
+        backupType: String
+    ) {
+        val documentId = DocumentsContract.getTreeDocumentId(treeUri)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED
+        )
+        val backups = mutableListOf<Pair<Uri, Long>>()
+        context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val modifiedColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+            while (cursor.moveToNext()) {
+                val name = cursor.getString(nameColumn) ?: continue
+                if (!name.startsWith("auto_backup_${backupType}_") || !name.endsWith(".backup")) continue
+                val childUri = DocumentsContract.buildDocumentUriUsingTree(
+                    treeUri,
+                    cursor.getString(idColumn)
+                )
+                backups += childUri to cursor.getLong(modifiedColumn)
+            }
+        } ?: throw java.io.IOException("Could not read backups from the selected folder")
+
+        backups.sortedByDescending { it.second }
+            .drop(5)
+            .forEach { (uri, _) ->
+                if (!DocumentsContract.deleteDocument(context.contentResolver, uri)) {
+                    Timber.tag("AutoBackup").w("Could not remove an expired selected-folder backup: %s", uri)
+                }
+            }
     }
 
     private fun cleanUpOldBackups(context: Context, backupType: String) {

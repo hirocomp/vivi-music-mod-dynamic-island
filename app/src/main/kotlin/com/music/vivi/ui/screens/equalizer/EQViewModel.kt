@@ -4,18 +4,26 @@
  */
 package com.music.vivi.ui.screens.equalizer
 
+import android.media.AudioDeviceInfo
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.music.vivi.eq.EqualizerService
+import com.music.vivi.eq.data.AutoEqProfile
 import com.music.vivi.eq.data.EQProfileRepository
+import com.music.vivi.eq.data.ParametricEQBand
 import com.music.vivi.eq.data.ParametricEQParser
+import com.music.vivi.eq.data.SavedEQProfile
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import java.io.InputStream
+import java.util.UUID
 import javax.inject.Inject
 
 /**
@@ -30,6 +38,8 @@ class EQViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(EQState())
     val state: StateFlow<EQState> = _state.asStateFlow()
+    private var autoEqSearchJob: Job? = null
+    private var autoEqSearchRequestId = 0
 
     init {
         loadProfiles()
@@ -97,6 +107,123 @@ class EQViewModel @Inject constructor(
     fun deleteProfile(profileId: String) {
         viewModelScope.launch {
             eqProfileRepository.deleteProfile(profileId)
+        }
+    }
+
+    fun profileAssignedToDevice(device: AudioDeviceInfo): String? =
+        eqProfileRepository.profileForDevice(device)?.id
+
+    fun assignProfileToDevice(
+        device: AudioDeviceInfo,
+        profileId: String?,
+        onSaved: () -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                eqProfileRepository.assignProfileToDevice(device, profileId)
+                onSaved()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _state.update {
+                    it.copy(error = error.message ?: "Could not assign the EQ profile to this device")
+                }
+            }
+        }
+    }
+
+    fun searchAutoEq(query: String) {
+        val requestId = ++autoEqSearchRequestId
+        autoEqSearchJob?.cancel()
+        val shouldSearch = query.trim().length >= 2
+        _state.update {
+            it.copy(
+                autoEqQuery = query,
+                autoEqResults = emptyList(),
+                isAutoEqSearching = shouldSearch,
+                autoEqError = null
+            )
+        }
+        if (!shouldSearch) return
+
+        autoEqSearchJob = viewModelScope.launch {
+            delay(300)
+            try {
+                val results = eqProfileRepository.searchAutoEqProfiles(query)
+                if (requestId == autoEqSearchRequestId) {
+                    _state.update {
+                        it.copy(
+                            autoEqResults = results,
+                            isAutoEqSearching = false,
+                            autoEqError = null
+                        )
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                if (requestId == autoEqSearchRequestId) {
+                    _state.update {
+                        it.copy(
+                            isAutoEqSearching = false,
+                            autoEqError = e.message ?: "AutoEq search failed"
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun applyAutoEqProfile(profile: AutoEqProfile) {
+        _state.update { it.copy(autoEqAppliedName = null) }
+        viewModelScope.launch {
+            try {
+                val savedProfile = eqProfileRepository.importAutoEqProfile(profile)
+                val result = equalizerService.applyProfile(savedProfile)
+                result.onSuccess {
+                    eqProfileRepository.setActiveProfile(savedProfile.id)
+                    _state.update { it.copy(activeProfileId = savedProfile.id, autoEqAppliedName = profile.name) }
+                }.onFailure { error ->
+                    _state.update { it.copy(error = error.message ?: "Could not apply AutoEq profile") }
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message ?: "Could not import AutoEq profile") }
+            }
+        }
+    }
+
+    fun saveEditedProfileCopy(
+        source: SavedEQProfile,
+        name: String,
+        preamp: Double,
+        bands: List<ParametricEQBand>,
+        onSaved: () -> Unit
+    ) {
+        val copyName = name.trim()
+        if (copyName.isEmpty()) return
+
+        viewModelScope.launch {
+            val editedProfile = source.copy(
+                id = "edited_${UUID.randomUUID()}",
+                name = copyName,
+                deviceModel = copyName,
+                bands = bands.toList(),
+                preamp = preamp,
+                isActive = true,
+                addedTimestamp = System.currentTimeMillis()
+            )
+            equalizerService.applyProfile(editedProfile)
+                .onSuccess {
+                    eqProfileRepository.saveProfile(editedProfile)
+                    eqProfileRepository.setActiveProfile(editedProfile.id)
+                    _state.update { it.copy(activeProfileId = editedProfile.id) }
+                    onSaved()
+                }
+                .onFailure { error ->
+                    _state.update {
+                        it.copy(error = error.message ?: "Could not apply edited EQ profile")
+                    }
+                }
         }
     }
 

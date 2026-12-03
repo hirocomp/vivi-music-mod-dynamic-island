@@ -56,6 +56,7 @@ import com.music.vivi.ui.screens.wrapped.pages.WrappedTopSongScreen
 import com.music.vivi.ui.screens.wrapped.pages.WrappedTotalAlbumsScreen
 import com.music.vivi.ui.screens.wrapped.pages.WrappedTotalArtistsScreen
 import com.music.vivi.ui.screens.wrapped.pages.WrappedTotalSongsScreen
+import com.music.vivi.ui.screens.wrapped.pages.WrappedTopGenresScreen
 import com.music.vivi.ui.screens.wrapped.components.WrappedBackground
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -74,6 +75,7 @@ sealed class WrappedScreenType {
     object TotalArtists : WrappedScreenType()
     object TopArtistReveal : WrappedScreenType()
     object Top5Artists : WrappedScreenType()
+    object TopGenres : WrappedScreenType()
     object Playlist : WrappedScreenType()
     object Conclusion : WrappedScreenType()
 }
@@ -148,6 +150,7 @@ fun WrappedScreenContent(navController: NavController) {
             WrappedScreenType.TotalArtists,
             WrappedScreenType.TopArtistReveal,
             WrappedScreenType.Top5Artists,
+            WrappedScreenType.TopGenres,
             WrappedScreenType.Playlist,
             WrappedScreenType.Conclusion
         )
@@ -244,6 +247,9 @@ fun WrappedScreenContent(navController: NavController) {
                     is WrappedScreenType.Top5Artists -> WrappedTop5ArtistsScreen(
                         topArtists = state.topArtists,
                         isVisible = pagerState.currentPage == screens.indexOf(WrappedScreenType.Top5Artists)
+                    )
+                    is WrappedScreenType.TopGenres -> WrappedTopGenresScreen(
+                        genres = state.topGenres
                     )
                     is WrappedScreenType.Playlist -> PlaylistPage()
                     is WrappedScreenType.Conclusion -> ConclusionPage(onClose = onClose)

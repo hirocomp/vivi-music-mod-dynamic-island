@@ -84,6 +84,20 @@ val DeveloperModeKey = booleanPreferencesKey("developerMode")
 val EnableSettingsPopupKey = booleanPreferencesKey("enableSettingsPopup")
 val HasStarredRepoKey = booleanPreferencesKey("hasStarredRepo")
 val LastSeenStarPromptVersionKey = stringPreferencesKey("lastSeenStarPromptVersion")
+val HasSeenViviPlusAnnouncementKey = booleanPreferencesKey("hasSeenViviPlusAnnouncement")
+val ModDeviceEqEnabledKey = booleanPreferencesKey("modDeviceEqEnabled")
+val ModDuplicateCleanupEnabledKey = booleanPreferencesKey("modDuplicateCleanupEnabled")
+val ModLyricCardsEnabledKey = booleanPreferencesKey("modLyricCardsEnabled")
+val ModPureBlackEnabledKey = booleanPreferencesKey("modPureBlackEnabled")
+val ModCarModeEnabledKey = booleanPreferencesKey("modCarModeEnabled")
+val ModAbLoopEnabledKey = booleanPreferencesKey("modAbLoopEnabled")
+val ModAutoEqEnabledKey = booleanPreferencesKey("modAutoEqEnabled")
+val ModStereoControlsEnabledKey = booleanPreferencesKey("modStereoControlsEnabled")
+val ModMonoAudioKey = booleanPreferencesKey("modMonoAudio")
+val ModStereoBalanceKey = floatPreferencesKey("modStereoBalance")
+val ModViviWrappedEnabledKey = booleanPreferencesKey("modViviWrappedEnabled")
+val ModDualLanguageLyricsEnabledKey = booleanPreferencesKey("modDualLanguageLyricsEnabled")
+val ModLocalMetadataEnabledKey = booleanPreferencesKey("modLocalMetadataEnabled")
 
 enum class SliderStyle {
     DEFAULT,
@@ -104,7 +118,6 @@ val EnableLrcRedKey = booleanPreferencesKey("enableLrcRed")
 val EnableBetterLyricsKey = booleanPreferencesKey("enableBetterLyrics")
 val EnableBetterLyricsPortatoKey = booleanPreferencesKey("enableBetterLyricsPortato")
 val EnableGeniusLyricsKey = booleanPreferencesKey("enableGeniusLyrics")
-val EnableMusixmatchKey = booleanPreferencesKey("enableMusixmatch")
 val EnableSpotifyLyricsKey = booleanPreferencesKey("enableSpotifyLyrics")
 
 val EnableYouLyPlusKey = booleanPreferencesKey("enableYouLyPlus")
@@ -164,13 +177,12 @@ val CipherManualUpdate2Key = longPreferencesKey("cipher_manual_update_2")
 val CipherManualUpdate3Key = longPreferencesKey("cipher_manual_update_3")
 
 val EnableNotificationsKey = booleanPreferencesKey("enableNotifications")
-val NewReleaseNotificationsKey = booleanPreferencesKey("newReleaseNotifications")
-val TasteBasedReleaseNotificationsKey = booleanPreferencesKey("tasteBasedReleaseNotifications")
 
 
 val AutoBackupEnabledKey = booleanPreferencesKey("autoBackupEnabled")
 val AutoBackupWeeklyKey = booleanPreferencesKey("autoBackupWeekly")
 val AutoBackupBeforeUpdateKey = booleanPreferencesKey("autoBackupBeforeUpdate")
+val AutoBackupFolderUriKey = stringPreferencesKey("autoBackupFolderUri")
 
 enum class SaavnAudioQuality {
     QUALITY_320,
@@ -392,6 +404,7 @@ enum class PlaylistSongSortType {
     CREATE_DATE,
     NAME,
     ARTIST,
+    DURATION,
     PLAY_TIME,
 }
 
@@ -494,7 +507,6 @@ enum class PreferredLyricsProvider {
     LRCLIB,
     KUGOU,
     BETTER_LYRICS,
-    MUSIXMATCH,
     YOULYPLUS,
     PAXSENIX,
     UNISON,

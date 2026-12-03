@@ -118,7 +118,7 @@ fun SettingsDropdownMenu(
             IconButton(
                 onClick = { 
                     gitHubViewModel.toggleStar(context) {
-                        uriHandler.openUri("https://github.com/hirocomp/vivi-music-mod-dynamic-island")
+                        uriHandler.openUri("https://github.com/vivizzz007/vivi-music")
                     }
                 }, 
                 modifier = iconButtonModifier,
@@ -167,7 +167,7 @@ fun SettingsDropdownMenu(
                 onClick = { 
                     onDismissRequest()
                     val targetApkName = if (BuildConfig.FLAVOR.contains("foss", ignoreCase = true)) "izzydroid-universal-foss-release.apk" else "vivi.apk"
-                    val shareUrl = "https://github.com/hirocomp/vivi-music-mod-dynamic-island/releases/latest/download/$targetApkName"
+                    val shareUrl = "https://github.com/hirocomp/Vivi-Music-Mod/releases/latest/download/$targetApkName"
                     val sendIntent = Intent(Intent.ACTION_SEND).apply {
                         putExtra(Intent.EXTRA_TEXT, shareUrl)
                         type = "text/plain"
@@ -266,19 +266,29 @@ fun SettingsDropdownMenu(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // --- Section 3: Settings & About ---
+        // --- Section 3: Settings, Mod Settings & About ---
         DropdownMenuIconItem(
             title = stringResource(R.string.settings),
             icon = R.drawable.settings,
-            shape = listItemShape(0, 2, 16.dp),
+            shape = listItemShape(0, 3, 16.dp),
             containerColor = itemContainerColor,
             onClick = {
                 onDismissRequest()
                 onNavigate("settings")
             }
         )
+        DropdownMenuIconItem(
+            title = stringResource(R.string.mod_settings),
+            icon = R.drawable.tune,
+            shape = listItemShape(1, 3, 16.dp),
+            containerColor = itemContainerColor,
+            onClick = {
+                onDismissRequest()
+                onNavigate("settings/mod")
+            }
+        )
         Surface(
-            shape = listItemShape(1, 2, 16.dp),
+            shape = listItemShape(2, 3, 16.dp),
             color = itemContainerColor,
             modifier = Modifier
                 .fillMaxWidth()

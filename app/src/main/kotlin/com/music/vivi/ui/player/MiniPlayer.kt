@@ -115,6 +115,7 @@ import com.music.vivi.constants.CropAlbumArtKey
 import com.music.vivi.constants.DarkModeKey
 import com.music.vivi.constants.MiniPlayerBackgroundStyleKey
 import com.music.vivi.constants.MiniPlayerHeight
+import com.music.vivi.constants.ModPureBlackEnabledKey
 import com.music.vivi.constants.PlayerBackgroundStyle
 import com.music.vivi.constants.PureBlackMiniPlayerKey
 import com.music.vivi.constants.SwipeSensitivityKey
@@ -211,6 +212,7 @@ private fun NewMiniPlayer(
     
     // Theme settings - these rarely change
     val pureBlack by rememberPreference(PureBlackMiniPlayerKey, defaultValue = false)
+    val modPureBlackEnabled by rememberPreference(ModPureBlackEnabledKey, defaultValue = true)
     val isSystemInDarkTheme = isSystemInDarkTheme()
     val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
     val useDarkTheme = remember(darkTheme, isSystemInDarkTheme) {
@@ -280,7 +282,7 @@ private fun NewMiniPlayer(
     )
     
     // Memoize colors
-    val backgroundColor = if (pureBlack && useDarkTheme) Color.Black else MaterialTheme.colorScheme.surfaceContainer
+    val backgroundColor = if (pureBlack && modPureBlackEnabled && useDarkTheme) Color.Black else MaterialTheme.colorScheme.surfaceContainer
     val isDynamicBackground = miniPlayerBackground != PlayerBackgroundStyle.DEFAULT
     
     val primaryColor = if (isDynamicBackground) Color.White else MaterialTheme.colorScheme.primary
@@ -644,6 +646,7 @@ private fun LegacyMiniPlayer(
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val pureBlack by rememberPreference(PureBlackMiniPlayerKey, defaultValue = false)
+    val modPureBlackEnabled by rememberPreference(ModPureBlackEnabledKey, defaultValue = true)
     
     val playbackState by playerConnection.playbackState.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
@@ -697,7 +700,7 @@ private fun LegacyMiniPlayer(
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
             .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
             .background(
-                if (pureBlack && isSystemInDarkTheme()) Color.Black
+                if (pureBlack && modPureBlackEnabled && isSystemInDarkTheme()) Color.Black
                 else MaterialTheme.colorScheme.surfaceContainer
             )
             .let { baseModifier ->

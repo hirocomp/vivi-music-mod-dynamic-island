@@ -93,6 +93,7 @@ import com.music.vivi.ui.component.NewAction
 import com.music.vivi.ui.component.NewActionGrid
 import com.music.vivi.ui.component.VolumeSlider
 import com.music.vivi.constants.EnableSaavnStreamingKey
+import com.music.vivi.constants.ModAbLoopEnabledKey
 import com.music.vivi.constants.PlaybackPitchKey
 import com.music.vivi.constants.PlaybackTempoKey
 import com.music.vivi.utils.rememberPreference
@@ -132,6 +133,21 @@ fun PlayerMenu(
     val librarySong by database.song(mediaMetadata.id).collectAsState(initial = null)
     val coroutineScope = rememberCoroutineScope()
     val (saavnEnabled) = rememberPreference(EnableSaavnStreamingKey, defaultValue = false)
+    val (abLoopEnabled) = rememberPreference(ModAbLoopEnabledKey, defaultValue = false)
+    var showAbLoopDialog by rememberSaveable { mutableStateOf(false) }
+    var loopActive by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(mediaMetadata.id) {
+        loopActive = false
+    }
+
+    LaunchedEffect(abLoopEnabled) {
+        if (!abLoopEnabled) {
+            playerConnection.service.clearAbLoop()
+            loopActive = false
+            showAbLoopDialog = false
+        }
+    }
 
     val download by LocalDownloadUtil.current.getDownload(mediaMetadata.id)
         .collectAsState(initial = null)
@@ -143,6 +159,14 @@ fun PlayerMenu(
 
     var showChoosePlaylistDialog by rememberSaveable {
         mutableStateOf(false)
+    }
+
+    if (showAbLoopDialog) {
+        PlaybackLoopBookmarkDialog(
+            mediaMetadata = mediaMetadata,
+            onDismiss = { showAbLoopDialog = false },
+            onLoopActiveChange = { loopActive = it }
+        )
     }
 
     val listenTogetherManager = LocalListenTogetherManager.current
@@ -295,6 +319,20 @@ fun PlayerMenu(
                             }
                         )
                     } else null,
+                    if (abLoopEnabled && !isListenTogetherGuest) {
+                        NewAction(
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.repeat_one),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(32.dp),
+                                    tint = if (loopActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            text = stringResource(R.string.mod_ab_loop_dialog_title),
+                            onClick = { showAbLoopDialog = true }
+                        )
+                    } else null,
                     NewAction(
                         icon = {
                             Icon(
@@ -331,7 +369,7 @@ fun PlayerMenu(
                         }
                     )
                 ),
-                columns = if (isListenTogetherGuest) 2 else 3,
+                columns = if (isListenTogetherGuest) 2 else if (abLoopEnabled) 4 else 3,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp)
             )
         }
@@ -615,6 +653,14 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
         playerConnection.player.playbackParameters =
             PlaybackParameters(newTempo, 2f.pow(newTranspose.toFloat() / 12))
     }
+
+    val normalizedTempo = tempo.coerceIn(0.5f, 2f)
+    LaunchedEffect(tempo) {
+        if (tempo != normalizedTempo) {
+            tempo = normalizedTempo
+            updatePlaybackParameters(normalizedTempo, transposeValue)
+        }
+    }
     val listenTogetherManager = com.music.vivi.LocalListenTogetherManager.current
     val isInRoom = listenTogetherManager?.isInRoom ?: false
 
@@ -647,8 +693,8 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
                 if (!isInRoom) {
                     ValueAdjuster(
                         icon = R.drawable.speed,
-                        currentValue = tempo,
-                        values = (0..35).map { round((0.25f + it * 0.05f) * 100) / 100 },
+                        currentValue = normalizedTempo,
+                        values = (0..30).map { round((0.5f + it * 0.05f) * 100) / 100 },
                         onValueUpdate = {
                             tempo = it
                             updatePlaybackParameters(it, transposeValue)

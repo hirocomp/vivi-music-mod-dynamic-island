@@ -37,11 +37,26 @@ class GitHubViewModel @Inject constructor(
     private val _starCount = MutableStateFlow<Int?>(null)
     val starCount: StateFlow<Int?> = _starCount.asStateFlow()
 
+    private val _modStarCount = MutableStateFlow<Int?>(null)
+    val modStarCount: StateFlow<Int?> = _modStarCount.asStateFlow()
+
     fun fetchStarCount() {
         viewModelScope.launch {
             val details = gitHubService.getRepoDetails()
             if (details != null) {
                 _starCount.value = details.stargazersCount
+            }
+        }
+    }
+
+    fun fetchModStarCount() {
+        viewModelScope.launch {
+            val details = gitHubService.getRepoDetails(
+                owner = "hirocomp",
+                repo = "Vivi-Music-Mod"
+            )
+            if (details != null) {
+                _modStarCount.value = details.stargazersCount
             }
         }
     }

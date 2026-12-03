@@ -143,7 +143,7 @@ fun AboutScreen(
                 ),
                 headlineContent = {
                     Text(
-                        text = "VIVI MUSIC MOD⚡",
+                        text = stringResource(R.string.vivi_music_title),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         style = MaterialTheme.typography.bodyLarge
                     )
@@ -158,7 +158,7 @@ fun AboutScreen(
                 },
                 trailingContent = {
                     androidx.compose.material3.IconButton(
-                        onClick = { uriHandler.safeOpenUri(context, "https://github.com/hirocomp/vivi-music-mod-dynamic-island") },
+                        onClick = { uriHandler.safeOpenUri(context, "https://github.com/vivizzz007/vivi-music") },
                         colors = IconButtonDefaults.iconButtonColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer
                         )

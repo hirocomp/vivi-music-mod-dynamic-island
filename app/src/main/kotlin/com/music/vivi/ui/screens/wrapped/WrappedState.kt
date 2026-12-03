@@ -5,13 +5,11 @@
 
 package com.music.vivi.ui.screens.wrapped
 
-import com.music.innertube.models.AccountInfo
 import com.music.vivi.db.entities.Album
 import com.music.vivi.db.entities.Artist
 import com.music.vivi.db.entities.SongWithStats
 
 data class WrappedState(
-    val accountInfo: AccountInfo? = null,
     val totalMinutes: Long = 0,
     val topSongs: List<SongWithStats> = emptyList(),
     val topArtists: List<Artist> = emptyList(),
@@ -20,6 +18,7 @@ data class WrappedState(
     val uniqueSongCount: Int = 0,
     val uniqueArtistCount: Int = 0,
     val totalAlbums: Int = 0,
+    val topGenres: List<Pair<String, Long>> = emptyList(),
     val isDataReady: Boolean = false,
     val trackMap: Map<WrappedScreenType, String?> = emptyMap(),
     val playlistCreationState: PlaylistCreationState = PlaylistCreationState.Idle

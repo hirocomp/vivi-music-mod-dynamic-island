@@ -1054,6 +1054,50 @@ interface DatabaseDao {
         songIds: List<String>,
     ): List<String>
 
+    @Query("SELECT * FROM playlist_song_map WHERE playlistId = :playlistId ORDER BY position, id")
+    fun playlistSongMapsForPlaylist(playlistId: String): List<PlaylistSongMap>
+
+    @Transaction
+    @Query("SELECT * FROM playlist_song_map WHERE playlistId = :playlistId ORDER BY position, id")
+    fun playlistSongsWithArtistsForDuplicateCheck(playlistId: String): List<PlaylistSong>
+
+    @Transaction
+    fun removeDuplicateSongsFromPlaylist(playlistId: String): Int {
+        val rows = playlistSongsWithArtistsForDuplicateCheck(playlistId)
+        val seenSongIds = mutableSetOf<String>()
+        val seenMetadata = mutableSetOf<String>()
+        val keptRows = mutableListOf<PlaylistSong>()
+        val duplicateRows = mutableListOf<PlaylistSongMap>()
+
+        rows.forEach { row ->
+            val title = row.song.song.title.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+            val artists = row.song.artists
+                .map { it.name.trim().lowercase(Locale.ROOT) }
+                .filter(String::isNotBlank)
+                .sorted()
+            val metadataKey = if (title.isNotBlank() && artists.isNotEmpty()) {
+                "$title\u0000${artists.joinToString("\u0000")}"
+            } else {
+                null
+            }
+            val isDuplicate = !seenSongIds.add(row.map.songId) ||
+                (metadataKey != null && !seenMetadata.add(metadataKey))
+
+            if (!isDuplicate) {
+                keptRows += row
+            } else {
+                duplicateRows += row.map
+            }
+        }
+
+        duplicateRows.forEach(::delete)
+        keptRows.forEachIndexed { index, row ->
+            if (row.map.position != index) update(row.map.copy(position = index))
+        }
+
+        return duplicateRows.size
+    }
+
     @Transaction
     fun addSongToPlaylist(playlist: Playlist, songIds: List<String>) {
         var position = playlist.songCount

@@ -6,8 +6,10 @@
 package com.music.vivi.ui.screens.settings
 
 import android.content.Context
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,9 +53,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.music.vivi.LocalPlayerAwareWindowInsets
 import com.music.vivi.R
-import com.music.vivi.constants.AutoBackupEnabledKey
-import com.music.vivi.constants.AutoBackupWeeklyKey
 import com.music.vivi.constants.AutoBackupBeforeUpdateKey
+import com.music.vivi.constants.AutoBackupEnabledKey
+import com.music.vivi.constants.AutoBackupFolderUriKey
+import com.music.vivi.constants.AutoBackupWeeklyKey
 import com.music.vivi.ui.component.ExpressiveSettingGroup
 import com.music.vivi.ui.component.IconButton
 import com.music.vivi.ui.component.Material3SettingsGroup
@@ -65,6 +68,8 @@ import com.music.vivi.utils.AutoBackupHelper
 import com.music.vivi.utils.rememberPreference
 import com.music.vivi.viewmodels.BackupRestoreViewModel
 import java.io.File
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,6 +92,27 @@ fun AutoBackupSettings(
         AutoBackupBeforeUpdateKey,
         defaultValue = true
     )
+    val (backupFolderUri, setBackupFolderUri) = rememberPreference(AutoBackupFolderUriKey, "")
+    val backupFolderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+                setBackupFolderUri(uri.toString())
+            } catch (e: SecurityException) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.backup_folder_permission_failed),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
 
     var backupsList by remember { mutableStateOf(emptyList<File>()) }
     var backupToDelete by remember { mutableStateOf<File?>(null) }
@@ -101,7 +127,10 @@ fun AutoBackupSettings(
     }
 
     LaunchedEffect(autoBackupEnabled, autoBackupWeekly) {
-        AutoBackupHelper.updateWeeklyBackupWork(context, autoBackupEnabled && autoBackupWeekly)
+        AutoBackupHelper.updateWeeklyBackupWork(
+            context,
+            autoBackupEnabled && autoBackupWeekly
+        )
     }
 
     // Large capsule banner background color animation
@@ -192,6 +221,20 @@ fun AutoBackupSettings(
                     onClick = {
                         onAutoBackupWeeklyChange(!autoBackupWeekly)
                     }
+                ),
+                Material3SettingsItem(
+                    title = { Text(stringResource(R.string.backup_folder)) },
+                    description = {
+                        Text(
+                            if (backupFolderUri.isBlank()) {
+                                stringResource(R.string.backup_folder_not_selected)
+                            } else {
+                                Uri.parse(backupFolderUri).lastPathSegment
+                                    ?: stringResource(R.string.backup_folder_selected)
+                            }
+                        )
+                    },
+                    onClick = { backupFolderPicker.launch(null) }
                 ),
                 Material3SettingsItem(
                     title = { Text(stringResource(R.string.backup_before_update)) },

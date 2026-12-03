@@ -198,6 +198,8 @@ import com.music.vivi.constants.LyricsRomanizeSerbianKey
 import com.music.vivi.constants.LyricsRomanizeUkrainianKey
 import com.music.vivi.constants.LyricsScrollKey
 import com.music.vivi.constants.LyricsTextPositionKey
+import com.music.vivi.constants.ModLyricCardsEnabledKey
+import com.music.vivi.constants.ModDualLanguageLyricsEnabledKey
 import com.music.vivi.constants.UseNewPlayerDesignKey
 import com.music.vivi.constants.PlayerBackgroundStyle
 import com.music.vivi.constants.OpenRouterApiKey
@@ -307,6 +309,7 @@ fun Lyrics(
     val romanizeHindiLyrics by rememberPreference(LyricsRomanizeHindiKey, true)
     val romanizePunjabiLyrics by rememberPreference(LyricsRomanizePunjabiKey, true)
     val romanizeMalayalamLyrics by rememberPreference(LyricsRomanizeMalayalamKey, true)
+    val dualLanguageLyricsEnabled by rememberPreference(ModDualLanguageLyricsEnabledKey, true)
     val lyricsAnimationStyle by rememberEnumPreference(LyricsAnimationStyleKey, LyricsAnimationStyle.VIVIMUSIC_1)
     val lyricsTextSize = 24f
     val lyricsLineSpacing = 1.3f
@@ -358,13 +361,13 @@ fun Lyrics(
     }
 
     LaunchedEffect(
-        lines, currentSong?.id, currentSong?.romanizeLyrics, romanizeAllLyrics,
+        lines, currentSong?.id, currentSong?.romanizeLyrics, dualLanguageLyricsEnabled, romanizeAllLyrics,
         romanizeJapaneseLyrics, romanizeKoreanLyrics, romanizeRussianLyrics,
         romanizeUkrainianLyrics, romanizeSerbianLyrics, romanizeBulgarianLyrics,
         romanizeBelarusianLyrics, romanizeKyrgyzLyrics, romanizeMacedonianLyrics,
         romanizeChineseLyrics, romanizeHindiLyrics, romanizePunjabiLyrics, romanizeMalayalamLyrics
     ) {
-        if (lines.isNotEmpty() && currentSong?.romanizeLyrics != false) {
+        if (dualLanguageLyricsEnabled && lines.isNotEmpty() && currentSong?.romanizeLyrics != false) {
             val enabledLanguages: Set<String>? = if (romanizeAllLyrics) {
                 null
             } else {
@@ -411,8 +414,10 @@ fun Lyrics(
     }
     
     // Load translations from database on initial display
-    LaunchedEffect(lines, lyricsEntity, translateLanguage, translateMode) {
-        if (lines.isNotEmpty() && lyricsEntity != null) {
+    LaunchedEffect(lines, lyricsEntity, translateLanguage, translateMode, dualLanguageLyricsEnabled) {
+        if (!dualLanguageLyricsEnabled) {
+            lines.forEach { it.translatedTextFlow.value = null }
+        } else if (lines.isNotEmpty() && lyricsEntity != null) {
             LyricsTranslationHelper.loadTranslationsFromDatabase(
                 lyrics = lines,
                 lyricsEntity = lyricsEntity,
@@ -423,10 +428,10 @@ fun Lyrics(
     }
     
     // Listen for manual trigger
-    LaunchedEffect(showLyrics, lines.size) {
+    LaunchedEffect(showLyrics, lines.size, dualLanguageLyricsEnabled) {
         LyricsTranslationHelper.manualTrigger.collect {
             val effectiveApiKey = if (aiProvider == "DeepL") deeplApiKey else openRouterApiKey
-            if (showLyrics && lines.isNotEmpty() && effectiveApiKey.isNotBlank()) {
+            if (dualLanguageLyricsEnabled && showLyrics && lines.isNotEmpty() && effectiveApiKey.isNotBlank()) {
                 LyricsTranslationHelper.translateLyrics(
                     lyrics = lines,
                     targetLanguage = translateLanguage,
@@ -443,7 +448,7 @@ fun Lyrics(
                     songId = currentSong?.id ?: "",
                     database = database
                 )
-            } else if (effectiveApiKey.isBlank()) {
+            } else if (dualLanguageLyricsEnabled && effectiveApiKey.isBlank()) {
                 Toast.makeText(context, context.getString(R.string.ai_api_key_required), Toast.LENGTH_SHORT).show()
             }
         }
@@ -519,6 +524,7 @@ fun Lyrics(
     var isSelectionModeActive by rememberSaveable { mutableStateOf(false) }
     val selectedIndices = remember { mutableStateListOf<Int>() }
     var showMaxSelectionToast by remember { mutableStateOf(false) } // State for showing max selection toast
+    val modLyricCardsEnabled by rememberPreference(ModLyricCardsEnabledKey, defaultValue = false)
 
     val isLyricsProviderShown = lyricsEntity?.provider != null && lyricsEntity?.provider != "Unknown" && !isSelectionModeActive
 
@@ -616,7 +622,7 @@ fun Lyrics(
     }
 
     // Define max selection limit
-    val maxSelectionLimit = 5
+    val maxSelectionLimit = if (modLyricCardsEnabled) 4 else 5
 
     // Show toast when max selection is reached
     LaunchedEffect(showMaxSelectionToast) {
@@ -672,6 +678,7 @@ fun Lyrics(
         selectedIndices.clear()
         previousScrollActiveIndices = emptySet()
         lastMainMaxSeen = -1
+        lazyListState.scrollToItem(0)
     }
 
     LaunchedEffect(lyrics, lines, lyricsAnimationStyle) {
@@ -1029,7 +1036,7 @@ fun Lyrics(
                     distanceFromCurrent = kotlin.math.abs(index - deferredCurrentLineIndex),
                     lyricsTextPosition = lyricsTextPosition,
                     textColor = textColor,
-                    showRomanized = currentSong?.romanizeLyrics == true && (
+                    showRomanized = dualLanguageLyricsEnabled && currentSong?.romanizeLyrics == true && (
                             romanizeAllLyrics ||
                                     romanizeJapaneseLyrics ||
                                     romanizeKoreanLyrics ||
@@ -1044,7 +1051,7 @@ fun Lyrics(
                                     romanizeHindiLyrics ||
                                     romanizePunjabiLyrics ||
                                     romanizeMalayalamLyrics),
-                    showTranslated = hasActiveTranslations,
+                    showTranslated = dualLanguageLyricsEnabled && hasActiveTranslations,
                     isAutoScrollActive = isAutoScrollEnabled,
                     isSelectionModeActive = isSelectionModeActive,
                     isSelected = isSelected,
@@ -1338,7 +1345,7 @@ fun Lyrics(
             val lyricsOffset = currentSong?.song?.lyricsOffset?.toLong() ?: 0L
             val lyricClock = rememberLyricClock(
                 trackKey = currentSong?.id,
-                positionProvider = { playerConnection.player.currentPosition.coerceAtLeast(0L) + lyricsOffset },
+                positionProvider = { (sliderPositionProvider() ?: playerConnection.player.currentPosition).coerceAtLeast(0L) + lyricsOffset },
                 isPlaying = isPlaying,
             )
 
@@ -1385,11 +1392,12 @@ fun Lyrics(
                 ) { value, _ -> since.floatValue = value }
             }
 
-            LaunchedEffect(focusLine, showLyrics, isAutoScrollEnabled, isPlaying, displayLines, useNewPlayerDesign) {
+            LaunchedEffect(focusLine, showLyrics, isAutoScrollEnabled, isPlaying, displayLines, useNewPlayerDesign, isLyricsProviderShown) {
                 if (lyricsAnimationStyle == LyricsAnimationStyle.VIVIMUSIC_1 &&
                     isSynced && isAutoScrollEnabled && showLyrics && focusLine >= 0 && focusLine in displayLines.indices
                 ) {
-                    val visible = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == focusLine }
+                    val targetIndex = if (isLyricsProviderShown) focusLine + 1 else focusLine
+                    val visible = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
                     if (visible != null) {
                         val span = scrollLead(displayLines, lyricClock.longValue).toInt()
                         val distance = if (useNewPlayerDesign) {
@@ -1409,9 +1417,9 @@ fun Lyrics(
                         }
                     } else {
                         if (useNewPlayerDesign) {
-                            lazyListState.animateScrollToItem(focusLine, scrollOffset = 0)
+                            lazyListState.animateScrollToItem(targetIndex, scrollOffset = 0)
                         } else {
-                            lazyListState.animateScrollToItem(focusLine, scrollOffset = 0)
+                            lazyListState.animateScrollToItem(targetIndex, scrollOffset = 0)
                         }
                     }
                 }
@@ -1517,7 +1525,7 @@ fun Lyrics(
                 ) { index, item ->
                     val isSelected = selectedIndices.contains(index)
                     if (lyricsAnimationStyle == LyricsAnimationStyle.VIVIMUSIC_1) {
-                        val showRomanized = (currentSong?.romanizeLyrics != false) && (
+                        val showRomanized = dualLanguageLyricsEnabled && (currentSong?.romanizeLyrics != false) && (
                                 romanizeAllLyrics ||
                                         romanizeJapaneseLyrics ||
                                         romanizeKoreanLyrics ||
@@ -1659,13 +1667,16 @@ fun Lyrics(
                                     if (isSynced && changeLyrics && !isGuest) {
                                         val lyricsOffsetVal = currentSong?.song?.lyricsOffset ?: 0
                                         playerConnection.seekTo((item.time - lyricsOffsetVal).coerceAtLeast(0))
+                                        isAutoScrollEnabled = true
                                         scope.launch {
+                                            val targetIndex = if (isLyricsProviderShown) index + 1 else index
                                             if (useNewPlayerDesign) {
-                                                lazyListState.animateScrollToItem(index, scrollOffset = 0)
+                                                lazyListState.animateScrollToItem(targetIndex, scrollOffset = 0)
                                             } else {
-                                                lazyListState.scrollToItem(index = index)
+                                                lazyListState.scrollToItem(index = targetIndex)
                                             }
                                         }
+                                        lastPreviewTime = 0L
                                     }
                                 }
                             )
@@ -1709,8 +1720,10 @@ fun Lyrics(
                                     } else if (isSynced && changeLyrics && !isGuest) {
                                         val lyricsOffsetVal = currentSong?.song?.lyricsOffset ?: 0
                                         playerConnection.seekTo((item.time - lyricsOffsetVal).coerceAtLeast(0))
+                                        isAutoScrollEnabled = true
                                         scope.launch {
-                                            val itemInfo = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+                                            val targetIndex = if (isLyricsProviderShown) index + 1 else index
+                                            val itemInfo = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
                                             if (itemInfo != null) {
                                                 val offset = if (useNewPlayerDesign) {
                                                     val viewportHeight = lazyListState.layoutInfo.viewportEndOffset - lazyListState.layoutInfo.viewportStartOffset
@@ -1728,9 +1741,9 @@ fun Lyrics(
                                                 }
                                             } else {
                                                 if (useNewPlayerDesign) {
-                                                    lazyListState.animateScrollToItem(index, scrollOffset = 0)
+                                                    lazyListState.animateScrollToItem(targetIndex, scrollOffset = 0)
                                                 } else {
-                                                    lazyListState.scrollToItem(index = index)
+                                                    lazyListState.scrollToItem(index = targetIndex)
                                                 }
                                             }
                                         }
@@ -2045,7 +2058,7 @@ fun Lyrics(
                                 )
                             }
 
-                            if (hasActiveTranslations) {
+                            if (dualLanguageLyricsEnabled && hasActiveTranslations) {
                                 val translatedText by item.translatedTextFlow.collectAsState()
                                 translatedText?.let { translated ->
                                     Text(
@@ -2092,7 +2105,7 @@ fun Lyrics(
                             distanceFromCurrent = kotlin.math.abs(index - displayedCurrentLineIndex),
                             lyricsTextPosition = lyricsTextPosition,
                             textColor = textColor,
-                            showRomanized = currentSong?.romanizeLyrics == true && (
+                            showRomanized = dualLanguageLyricsEnabled && currentSong?.romanizeLyrics == true && (
                                     romanizeAllLyrics ||
                                             romanizeJapaneseLyrics ||
                                             romanizeKoreanLyrics ||
@@ -2107,7 +2120,7 @@ fun Lyrics(
                                             romanizeHindiLyrics ||
                                             romanizePunjabiLyrics ||
                                             romanizeMalayalamLyrics),
-                            showTranslated = hasActiveTranslations,
+                            showTranslated = dualLanguageLyricsEnabled && hasActiveTranslations,
                             isAutoScrollActive = isAutoScrollEnabled,
                             isSelectionModeActive = isSelectionModeActive,
                             isSelected = isSelected,
@@ -2385,7 +2398,7 @@ fun Lyrics(
                                 lineHeight = (lyricsTextSize * lyricsLineSpacing.coerceAtMost(1.3f)).sp
                             )
                         }
-                        if (currentSong?.romanizeLyrics == true
+                        if (dualLanguageLyricsEnabled && currentSong?.romanizeLyrics == true
                             && (romanizeAllLyrics ||
                                     romanizeJapaneseLyrics ||
                                     romanizeKoreanLyrics ||
@@ -2418,7 +2431,7 @@ fun Lyrics(
                         }
                         
                         // Show translated text if available
-                        if (hasActiveTranslations) {
+                        if (dualLanguageLyricsEnabled && hasActiveTranslations) {
                             val translatedText by item.translatedTextFlow.collectAsState()
                             translatedText?.let { translated ->
                                 Text(
@@ -2465,7 +2478,7 @@ fun Lyrics(
             FilledTonalButton(onClick = {
                 if (lyricsAnimationStyle == LyricsAnimationStyle.METRO_LYRICS) {
                     scrollTargetIndex = currentLineIndex
-                } else {
+                } else if (lyricsAnimationStyle != LyricsAnimationStyle.VIVIMUSIC_1) {
                     scope.launch {
                         performSmoothPageScroll(currentLineIndex, 1500)
                     }
@@ -2614,30 +2627,30 @@ fun Lyrics(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    // Share as Image Row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                // Pass the potentially multi-line lyrics to the color picker
-                                shareDialogData = Triple(lyricsText, songTitle, artists)
-                                showColorPickerDialog = true
-                                showShareDialog = false
-                            }
-                            .padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.share), // Use new share icon
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = stringResource(R.string.share_as_image),
-                            fontSize = 16.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                    if (modLyricCardsEnabled) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    shareDialogData = Triple(lyricsText, songTitle, artists)
+                                    showColorPickerDialog = true
+                                    showShareDialog = false
+                                }
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.share),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = stringResource(R.string.share_as_image),
+                                fontSize = 16.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                     // Cancel Button Row
                     Row(

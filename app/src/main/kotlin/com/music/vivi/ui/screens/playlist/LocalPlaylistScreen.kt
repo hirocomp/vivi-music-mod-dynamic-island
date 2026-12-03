@@ -124,6 +124,7 @@ import com.music.vivi.LocalPlayerConnection
 import com.music.vivi.LocalSyncUtils
 import com.music.vivi.R
 import com.music.vivi.constants.DarkModeKey
+import com.music.vivi.constants.ModDuplicateCleanupEnabledKey
 import com.music.vivi.constants.PlaylistEditLockKey
 import com.music.vivi.constants.PlaylistSongSortDescendingKey
 import com.music.vivi.constants.PlaylistSongSortType
@@ -201,6 +202,7 @@ fun LocalPlaylistScreen(
         PlaylistSongSortDescendingKey,
         true
     )
+    val (duplicateCleanupEnabled) = rememberPreference(ModDuplicateCleanupEnabledKey, false)
     var locked by rememberPreference(PlaylistEditLockKey, defaultValue = true)
 
     val coroutineScope = rememberCoroutineScope()
@@ -210,6 +212,33 @@ fun LocalPlaylistScreen(
 
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue())
+    }
+    var showRemoveDuplicatesDialog by rememberSaveable { mutableStateOf(false) }
+
+    if (showRemoveDuplicatesDialog) {
+        ActionPromptDialog(
+            title = stringResource(R.string.mod_remove_duplicates_title),
+            onDismiss = { showRemoveDuplicatesDialog = false },
+            onConfirm = {
+                val localPlaylistId = playlist?.id
+                if (localPlaylistId != null) {
+                    coroutineScope.launch(Dispatchers.IO) {
+                        val removedCount = database.removeDuplicateSongsFromPlaylist(localPlaylistId)
+                        val message = if (removedCount == 0) {
+                            context.getString(R.string.mod_no_duplicates_found)
+                        } else {
+                            context.getString(R.string.mod_duplicates_removed, removedCount)
+                        }
+                        withContext(Dispatchers.Main) {
+                            snackbarHostState.showSnackbar(message)
+                        }
+                    }
+                }
+                showRemoveDuplicatesDialog = false
+            },
+            onCancel = { showRemoveDuplicatesDialog = false },
+            content = { Text(text = stringResource(R.string.mod_remove_duplicates_confirmation)) }
+        )
     }
 
     val filteredSongs =
@@ -525,6 +554,7 @@ fun LocalPlaylistScreen(
                                         PlaylistSongSortType.CREATE_DATE -> R.string.sort_by_create_date
                                         PlaylistSongSortType.NAME -> R.string.sort_by_name
                                         PlaylistSongSortType.ARTIST -> R.string.sort_by_artist
+                                        PlaylistSongSortType.DURATION -> R.string.sort_by_duration
                                         PlaylistSongSortType.PLAY_TIME -> R.string.sort_by_play_time
                                     }
                                 },
@@ -832,13 +862,18 @@ fun LocalPlaylistScreen(
                         )
                     }
                 } else if (!isSearching) {
-                    // Only search button remains in TopAppBar
-                    IconButton(
-                        onClick = { isSearching = true }
-                    ) {
+                    if (duplicateCleanupEnabled && playlist?.playlist?.browseId == null) {
+                        IconButton(onClick = { showRemoveDuplicatesDialog = true }) {
+                            Icon(
+                                painter = painterResource(R.drawable.delete),
+                                contentDescription = stringResource(R.string.mod_remove_duplicates_title)
+                            )
+                        }
+                    }
+                    IconButton(onClick = { isSearching = true }) {
                         Icon(
                             painter = painterResource(R.drawable.search),
-                            contentDescription = null
+                            contentDescription = stringResource(R.string.search)
                         )
                     }
                 }

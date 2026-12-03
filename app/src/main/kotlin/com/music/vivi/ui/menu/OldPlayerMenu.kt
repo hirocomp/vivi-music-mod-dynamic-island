@@ -28,6 +28,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -71,6 +72,7 @@ import com.music.vivi.ui.component.NewAction
 import com.music.vivi.ui.component.NewActionGrid
 import com.music.vivi.ui.component.VolumeSlider
 import com.music.vivi.constants.EnableSaavnStreamingKey
+import com.music.vivi.constants.ModAbLoopEnabledKey
 import com.music.vivi.utils.rememberPreference
 import com.music.vivi.ui.screens.CommentSheet
 import kotlinx.coroutines.Dispatchers
@@ -114,6 +116,7 @@ fun OldPlayerMenu(
     val repeatMode by playerConnection.repeatMode.collectAsState()
     val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
     val (saavnEnabled) = rememberPreference(EnableSaavnStreamingKey, defaultValue = false)
+    val (abLoopEnabled) = rememberPreference(ModAbLoopEnabledKey, defaultValue = false)
 
     val artists = remember(mediaMetadata.artists) {
         mediaMetadata.artists.filter { it.id != null }
@@ -123,6 +126,24 @@ fun OldPlayerMenu(
     var showSelectArtistDialog by rememberSaveable { mutableStateOf(false) }
     var showPitchTempoDialog by rememberSaveable { mutableStateOf(false) }
     var showCommentSheet by rememberSaveable { mutableStateOf(false) }
+    var showAbLoopDialog by rememberSaveable { mutableStateOf(false) }
+    var loopActive by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(abLoopEnabled) {
+        if (!abLoopEnabled) {
+            playerConnection.service.clearAbLoop()
+            showAbLoopDialog = false
+            loopActive = false
+        }
+    }
+
+    if (showAbLoopDialog) {
+        PlaybackLoopBookmarkDialog(
+            mediaMetadata = mediaMetadata,
+            onDismiss = { showAbLoopDialog = false },
+            onLoopActiveChange = { loopActive = it }
+        )
+    }
 
     if (showCommentSheet) {
         CommentSheet(
@@ -256,6 +277,20 @@ fun OldPlayerMenu(
                             }
                         )
                     } else null,
+                    if (abLoopEnabled && !isListenTogetherGuest) {
+                        NewAction(
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.repeat_one),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(32.dp),
+                                    tint = if (loopActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            text = stringResource(R.string.mod_ab_loop_dialog_title),
+                            onClick = { showAbLoopDialog = true }
+                        )
+                    } else null,
                     NewAction(
                         icon = {
                             Icon(
@@ -292,7 +327,7 @@ fun OldPlayerMenu(
                         }
                     )
                 ),
-                columns = if (isListenTogetherGuest) 2 else 3,
+                columns = if (isListenTogetherGuest) 2 else if (abLoopEnabled) 4 else 3,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
             )
         }

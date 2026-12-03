@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.res.Configuration
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -75,6 +77,7 @@ import com.music.vivi.LocalSyncUtils
 import com.music.vivi.R
 import com.music.vivi.constants.ListItemHeight
 import com.music.vivi.constants.ListThumbnailSize
+import com.music.vivi.constants.ModLocalMetadataEnabledKey
 import com.music.vivi.db.entities.ArtistEntity
 import com.music.vivi.db.entities.Event
 import com.music.vivi.db.entities.SpeedDialItem
@@ -93,6 +96,7 @@ import com.music.vivi.ui.component.NewActionGrid
 import com.music.vivi.ui.component.SongListItem
 import com.music.vivi.ui.component.TextFieldDialog
 import com.music.vivi.utils.listItemShape
+import com.music.vivi.utils.rememberPreference
 import com.music.vivi.ui.utils.ShowMediaInfo
 import com.music.vivi.viewmodels.CachePlaylistViewModel
 import kotlinx.coroutines.Dispatchers
@@ -123,6 +127,38 @@ fun SongMenu(
     var refetchIconDegree by remember { mutableFloatStateOf(0f) }
 
     val cacheViewModel = hiltViewModel<CachePlaylistViewModel>()
+    val (localMetadataEnabled) = rememberPreference(ModLocalMetadataEnabledKey, defaultValue = true)
+    val canEditLocalMetadata = localMetadataEnabled &&
+        (song.song.isLocal || song.song.isDownloaded || download?.state == Download.STATE_COMPLETED)
+
+    val artworkPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null && canEditLocalMetadata) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+                coroutineScope.launch {
+                    database.query {
+                        update(song.song.copy(thumbnailUrl = uri.toString()))
+                    }
+                    android.widget.Toast.makeText(
+                        context,
+                        R.string.mod_artwork_updated,
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } catch (e: Exception) {
+                android.widget.Toast.makeText(
+                    context,
+                    context.getString(R.string.mod_artwork_update_failed, e.message ?: ""),
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
 
     val rotationAnimation by animateFloatAsState(
         targetValue = refetchIconDegree,
@@ -344,19 +380,35 @@ fun SongMenu(
     ) {
         item {
             NewActionGrid(
-                actions = listOf(
-                    NewAction(
-                        icon = {
-                            Icon(
-                                painter = painterResource(R.drawable.edit),
-                                contentDescription = null,
-                                modifier = Modifier.size(28.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        text = stringResource(R.string.edit),
-                        onClick = { showEditDialog = true }
-                    ),
+                actions = listOfNotNull(
+                    if (canEditLocalMetadata) {
+                        NewAction(
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.edit),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(28.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            text = stringResource(R.string.edit),
+                            onClick = { showEditDialog = true }
+                        )
+                    } else null,
+                    if (canEditLocalMetadata) {
+                        NewAction(
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.insert_photo),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(28.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            text = stringResource(R.string.mod_choose_artwork),
+                            onClick = { artworkPicker.launch(arrayOf("image/*")) }
+                        )
+                    } else null,
                     NewAction(
                         icon = {
                             Icon(

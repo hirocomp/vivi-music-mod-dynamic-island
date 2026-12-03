@@ -109,6 +109,7 @@ fun PlayerSettings(
         CrossfadeDurationKey,
         defaultValue = 6f
     )
+    val boundedCrossfadeDuration = crossfadeDuration.coerceIn(1f, 10f)
     val (crossfadeCurve, onCrossfadeCurveChange) = rememberEnumPreference(
         CrossfadeCurveKey,
         defaultValue = CrossfadeCurve.EASE_OUT_QUAD
@@ -459,12 +460,12 @@ fun PlayerSettings(
                         title = { Text(stringResource(R.string.crossfade_duration)) },
                         description = {
                             Column {
-                                Text(pluralStringResource(R.plurals.seconds, crossfadeDuration.toInt(), crossfadeDuration.toInt()))
+                                Text(pluralStringResource(R.plurals.seconds, boundedCrossfadeDuration.toInt(), boundedCrossfadeDuration.toInt()))
                                 Slider(
-                                    value = crossfadeDuration,
+                                    value = boundedCrossfadeDuration,
                                     onValueChange = onCrossfadeDurationChange,
-                                    valueRange = 1f..15f,
-                                    steps = 14
+                                    valueRange = 1f..10f,
+                                    steps = 8
                                 )
                             }
                         }
@@ -485,7 +486,7 @@ fun PlayerSettings(
                                 Spacer(Modifier.height(8.dp))
                                 CrossfadeCurvePreview(
                                     curve = crossfadeCurve,
-                                    durationSeconds = crossfadeDuration,
+                                    durationSeconds = boundedCrossfadeDuration,
                                 )
                             }
                         },

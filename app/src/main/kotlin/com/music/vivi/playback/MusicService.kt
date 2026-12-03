@@ -106,6 +106,11 @@ import com.music.vivi.constants.CrossfadeEnabledKey
 import com.music.vivi.constants.CrossfadeGaplessKey
 import com.music.vivi.constants.CrossfadeManualSkipKey
 import com.music.vivi.constants.DisableLoadMoreWhenRepeatAllKey
+import com.music.vivi.constants.ModAbLoopEnabledKey
+import com.music.vivi.constants.ModDeviceEqEnabledKey
+import com.music.vivi.constants.ModMonoAudioKey
+import com.music.vivi.constants.ModStereoBalanceKey
+import com.music.vivi.constants.ModStereoControlsEnabledKey
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
@@ -177,6 +182,7 @@ import com.music.vivi.di.PlayerCache
 import com.music.vivi.di.SpotifyCanvasCache
 import com.music.vivi.eq.EqualizerService
 import com.music.vivi.eq.audio.CustomEqualizerAudioProcessor
+import com.music.vivi.eq.audio.StereoControlsAudioProcessor
 import com.music.vivi.eq.data.EQProfileRepository
 import com.music.vivi.extensions.SilentHandler
 import com.music.vivi.extensions.collect
@@ -389,7 +395,12 @@ class MusicService :
             val deviceInfo = devices.find { it.id == deviceId }
             player.setPreferredAudioDevice(deviceInfo)
             preferredDeviceId = deviceId
+            refreshEqForCurrentOutputDevice()
         }
+    }
+
+    fun refreshEqForCurrentOutputDevice() {
+        scope.launch { applyEqForCurrentOutputDevice() }
     }
 //
 
@@ -417,6 +428,10 @@ class MusicService :
     val crossfadeIncomingItem = MutableStateFlow<MediaMetadata?>(null)
     val crossfadeProgressFlow = MutableStateFlow(0f)
     private var crossfadeJob: Job? = null
+    private var abLoopJob: Job? = null
+    @Volatile private var abLoopStartMs: Long? = null
+    @Volatile private var abLoopEndMs: Long? = null
+    @Volatile private var abLoopMediaId: String? = null
 
     private lateinit var mediaSession: MediaLibrarySession
 
@@ -430,6 +445,7 @@ class MusicService :
 
     private val playerSilenceProcessors = HashMap<Player, SilenceDetectorAudioProcessor>()
     private val playerEqualizerProcessors = HashMap<Player, CustomEqualizerAudioProcessor>()
+    private val playerStereoProcessors = HashMap<Player, StereoControlsAudioProcessor>()
 
 
     private val instantSilenceSkipEnabled = MutableStateFlow(false)
@@ -561,12 +577,56 @@ class MusicService :
             } == true
 
             if (hasBluetooth) {
+                scope.launch { applyEqForCurrentOutputDevice() }
                 if (dataStore.get(ResumeOnBluetoothConnectKey, false)) {
                     if (player.playbackState == Player.STATE_READY && !player.isPlaying) {
                         player.play()
                     }
                 }
             }
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+            super.onAudioDevicesRemoved(removedDevices)
+            scope.launch { applyEqForCurrentOutputDevice() }
+        }
+    }
+
+    private fun isBluetoothOutput(device: AudioDeviceInfo): Boolean =
+        device.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+            device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+
+    private suspend fun applyEqForCurrentOutputDevice() {
+        val deviceSpecificEqEnabled = dataStore.get(ModDeviceEqEnabledKey, false)
+        val outputDevices = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        val preferredDevice = preferredDeviceId?.let { id ->
+            outputDevices.firstOrNull { it.id == id }
+        }
+        val bluetoothDevice = preferredDevice?.takeIf(::isBluetoothOutput)
+            ?: if (preferredDevice == null) {
+                outputDevices.firstOrNull(::isBluetoothOutput)
+            } else {
+                null
+            }
+        val profile = if (deviceSpecificEqEnabled && bluetoothDevice != null) {
+                eqProfileRepository.profileForDevice(bluetoothDevice)
+                    ?: eqProfileRepository.getActiveProfile()
+        } else {
+            eqProfileRepository.getActiveProfile()
+        }
+
+        if (profile == null) {
+            equalizerService.disable()
+        } else {
+            val result = equalizerService.applyProfile(profile)
+            if (result.isFailure) {
+                Timber.tag(TAG).e(result.exceptionOrNull(), "Failed to apply EQ profile")
+                return
+            }
+        }
+
+        if (player.playbackState == Player.STATE_READY && player.isPlaying) {
+            player.seekTo(player.currentPosition)
         }
     }
 
@@ -698,22 +758,54 @@ class MusicService :
 
         // 4. Watch for EQ profile changes
         scope.launch {
-            eqProfileRepository.activeProfile.collect { profile ->
-                if (profile != null) {
-                    val result = equalizerService.applyProfile(profile)
-                    if (result.isSuccess && player.playbackState == Player.STATE_READY && player.isPlaying) {
-                        // Instant update: flush buffers and seek slightly to re-process audio
-                        // Small seek to force re-buffer through the new EQ settings
-                        // Seek to current position effectively resets the pipeline
-                        player.seekTo(player.currentPosition)
-                    }
-                } else {
-                    equalizerService.disable()
-                    if (player.playbackState == Player.STATE_READY && player.isPlaying) {
-                        player.seekTo(player.currentPosition)
+            combine(
+                eqProfileRepository.activeProfile,
+                dataStore.data.map { it[ModDeviceEqEnabledKey] ?: false }
+            ) { profile, enabled -> profile to enabled }
+                .distinctUntilChanged()
+                .collect { applyEqForCurrentOutputDevice() }
+        }
+
+        scope.launch {
+            dataStore.data
+                .map { preferences ->
+                    Triple(
+                        preferences[ModStereoControlsEnabledKey] ?: false,
+                        preferences[ModMonoAudioKey] ?: false,
+                        preferences[ModStereoBalanceKey] ?: 0f
+                    )
+                }
+                .distinctUntilChanged()
+                .collect { (enabled, mono, balance) ->
+                    synchronized(playerStereoProcessors) {
+                        playerStereoProcessors.values.forEach { it.update(enabled, mono, balance) }
                     }
                 }
-            }
+        }
+
+        scope.launch {
+            dataStore.data
+                .map { it[ModAbLoopEnabledKey] ?: false }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    if (!enabled) clearAbLoop()
+                }
+        }
+
+        scope.launch {
+            dataStore.data
+                .map { preferences ->
+                    val tempo = (preferences[PlaybackTempoKey] ?: 1f).coerceIn(0.5f, 2f)
+                    val pitch = preferences[PlaybackPitchKey] ?: 0
+                    tempo to pitch
+                }
+                .distinctUntilChanged()
+                .collect { (tempo, pitchSemitones) ->
+                    player.playbackParameters = PlaybackParameters(
+                        tempo,
+                        2f.pow(pitchSemitones.toFloat() / 12)
+                    )
+                }
         }
 
         scope.launch {
@@ -891,7 +983,9 @@ class MusicService :
         }
 
         dataStore.data
-            .map { (it[SkipSilenceKey] ?: false) to (it[SkipSilenceInstantKey] ?: false) }
+            .map {
+                Pair(it[SkipSilenceKey] ?: false, it[SkipSilenceInstantKey] ?: false)
+            }
             .distinctUntilChanged()
             .collectLatest(scope) { (skipSilence, instantSkip) ->
                 player.skipSilenceEnabled = skipSilence
@@ -1074,7 +1168,7 @@ class MusicService :
             }
 
         dataStore.data
-            .map { it[DiscordTokenKey] to (it[EnableDiscordRPCKey] ?: true) }
+            .map { (it[DiscordTokenKey] ?: "") to (it[EnableDiscordRPCKey] ?: true) }
             .debounce(300)
             .distinctUntilChanged()
             .collect(scope) { (key, enabled) ->
@@ -1082,7 +1176,7 @@ class MusicService :
                     discordRpc?.closeRPC()
                 }
                 discordRpc = null
-                if (key != null && enabled) {
+                if (key.isNotEmpty() && enabled) {
                     discordRpc = DiscordRPC(this, key)
                     if (player.playbackState == Player.STATE_READY && player.playWhenReady) {
                         currentSong.value?.let {
@@ -1168,7 +1262,7 @@ class MusicService :
             dataStore.data.map { prefs ->
                 CrossfadeSettings(
                     enabled = prefs[CrossfadeEnabledKey] ?: false,
-                    durationSeconds = prefs[CrossfadeDurationKey] ?: 6f,
+                    durationSeconds = (prefs[CrossfadeDurationKey] ?: 6f).coerceIn(1f, 10f),
                     gapless = prefs[CrossfadeGaplessKey] ?: true,
                     manualSkip = prefs[CrossfadeManualSkipKey] ?: false,
                     curve = prefs[CrossfadeCurveKey].toEnum(CrossfadeCurve.EASE_OUT_QUAD),
@@ -1300,6 +1394,7 @@ class MusicService :
         val eqProcessor = CustomEqualizerAudioProcessor()
         equalizerService.addAudioProcessor(eqProcessor)
 
+        val stereoProcessor = StereoControlsAudioProcessor()
         val silenceProcessor = SilenceDetectorAudioProcessor { handleLongSilenceDetected() }
 
         // Set initial state
@@ -1312,10 +1407,17 @@ class MusicService :
         val useAudioTrackParams = runBlocking {
             dataStore.get(AudioTrackPlaybackParamsKey, true)
         }
+        runBlocking {
+            stereoProcessor.update(
+                enabled = dataStore.get(ModStereoControlsEnabledKey, false),
+                mono = dataStore.get(ModMonoAudioKey, false),
+                balance = dataStore.get(ModStereoBalanceKey, 0f)
+            )
+        }
 
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(createMediaSourceFactory())
-            .setRenderersFactory(createRenderersFactory(eqProcessor, silenceProcessor, useAudioTrackParams))
+            .setRenderersFactory(createRenderersFactory(eqProcessor, stereoProcessor, silenceProcessor, useAudioTrackParams))
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .setAudioAttributes(
@@ -1343,6 +1445,9 @@ class MusicService :
 
         playerSilenceProcessors[player] = silenceProcessor
         playerEqualizerProcessors[player] = eqProcessor
+        synchronized(playerStereoProcessors) {
+            playerStereoProcessors[player] = stereoProcessor
+        }
 
         player.apply {
                 runBlocking {
@@ -1350,7 +1455,7 @@ class MusicService :
                     val crossfade = dataStore.get(CrossfadeEnabledKey, false)
                     setOffloadEnabled(if (crossfade) false else offload)
                     skipSilenceEnabled = dataStore.get(SkipSilenceKey, false)
-                    val tempo = dataStore.get(PlaybackTempoKey, 1.0f)
+                    val tempo = dataStore.get(PlaybackTempoKey, 1.0f).coerceIn(0.5f, 2f)
                     val pitchSemitones = dataStore.get(PlaybackPitchKey, 0)
                     playbackParameters = PlaybackParameters(tempo, 2f.pow(pitchSemitones.toFloat() / 12))
                 }
@@ -1359,6 +1464,53 @@ class MusicService :
                 // Cleanup handled manually in onDestroy/release
             }
         return player
+    }
+
+    fun setAbLoop(startMs: Long, endMs: Long) {
+        require(startMs >= 0L && endMs > startMs) { "A-B loop end must be after its start" }
+        val activePlayer = player
+        val mediaId = activePlayer.currentMediaItem?.mediaId
+            ?: throw IllegalStateException("No track is currently loaded")
+        val duration = activePlayer.duration
+        require(duration == C.TIME_UNSET || endMs <= duration) {
+            "A-B loop end exceeds the current track duration"
+        }
+
+        clearAbLoop()
+        abLoopStartMs = startMs
+        abLoopEndMs = endMs
+        abLoopMediaId = mediaId
+        abLoopJob = scope.launch {
+            while (isActive && abLoopMediaId == mediaId) {
+                val currentPlayer = player
+                if (currentPlayer.currentMediaItem?.mediaId != mediaId) {
+                    clearAbLoop()
+                    break
+                }
+                val loopEnd = abLoopEndMs ?: break
+                val loopStart = abLoopStartMs ?: break
+                if (currentPlayer.isPlaying && currentPlayer.currentPosition >= loopEnd) {
+                    currentPlayer.seekTo(loopStart)
+                }
+                delay(50)
+            }
+        }
+    }
+
+    fun clearAbLoop() {
+        abLoopJob?.cancel()
+        abLoopJob = null
+        abLoopStartMs = null
+        abLoopEndMs = null
+        abLoopMediaId = null
+    }
+
+    fun activeAbLoopBounds(): Pair<Long, Long>? {
+        val mediaId = player.currentMediaItem?.mediaId ?: return null
+        if (abLoopMediaId != mediaId) return null
+        val startMs = abLoopStartMs ?: return null
+        val endMs = abLoopEndMs ?: return null
+        return if (endMs > startMs) startMs to endMs else null
     }
 
     private fun setupAudioFocusRequest() {
@@ -1742,14 +1894,31 @@ class MusicService :
             player.playWhenReady = playWhenReady
         }
         playQueueJob = scope.launch(SilentHandler) {
-            val initialStatus =
+            val initialStatusResult =
                 withContext(Dispatchers.IO) {
-                    queue.getInitialStatus()
-                        .filterExplicit(dataStore.get(HideExplicitKey, false))
-                        .filterVideoSongs(dataStore.get(HideVideoSongsKey, false))
+                    runCatching {
+                        queue.getInitialStatus()
+                            .filterExplicit(dataStore.get(HideExplicitKey, false))
+                            .filterVideoSongs(dataStore.get(HideVideoSongsKey, false))
+                    }
                 }
             if (!isActive || currentQueue != queue) return@launch
             if (queue.preloadItem != null && player.playbackState == STATE_IDLE) return@launch
+
+            val initialStatus = initialStatusResult.getOrNull()
+            if (initialStatus == null || initialStatus.items.isEmpty()) {
+                Timber.tag(TAG).w(
+                    initialStatusResult.exceptionOrNull(),
+                    "playQueue: getInitialStatus() failed or returned 0 items — queue remaining items: %d",
+                    player.mediaItemCount,
+                )
+                if (queue.preloadItem != null && player.mediaItemCount <= 1) {
+                    Timber.tag(TAG).i("playQueue: Attempting seamless radio fallback for preload item")
+                    startRadioSeamlessly()
+                }
+                return@launch
+            }
+
             if (initialStatus.title != null) {
                 queueTitle = initialStatus.title
             }
@@ -1761,10 +1930,6 @@ class MusicService :
                         radioChips.value = it
                     }
                 }
-            }
-            if (initialStatus.items.isEmpty()) {
-                Timber.tag(TAG).w("playQueue: getInitialStatus() returned 0 items — queue will be empty. Check YouTube.locale or network.")
-                return@launch
             }
             // Track original queue size for shuffle playlist first feature
             originalQueueSize = initialStatus.items.size
@@ -2851,13 +3016,17 @@ class MusicService :
             }
             if (!player.isPlaying && !events.containsAny(Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                 scope.launch {
-                    discordRpc?.close()
+                    try {
+                        discordRpc?.close()
+                    } catch (e: Exception) {
+                        Timber.w(e, "Failed to close Discord RPC")
+                    }
                 }
             }
         }
 
         // Update Discord RPC when media item changes or playback starts
-        if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED) && player.isPlaying) {
+        if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED) && player.isPlaying) {
             val mediaId = player.currentMetadata?.id
             if (mediaId != null) {
                 scope.launch {
@@ -3591,6 +3760,14 @@ class MusicService :
     }
 
     private fun updateDiscordRPC(song: Song, showFeedback: Boolean = false) {
+        val token = dataStore.get(DiscordTokenKey, "")
+        val enabled = dataStore.get(EnableDiscordRPCKey, true)
+        if (!enabled || token.isEmpty()) return
+
+        if (discordRpc == null) {
+            discordRpc = DiscordRPC(this, token)
+        }
+
         val useDetails = dataStore.get(DiscordUseDetailsKey, false)
         val advancedMode = dataStore.get(DiscordAdvancedModeKey, false)
 
@@ -3762,6 +3939,7 @@ class MusicService :
 
     private fun createRenderersFactory(
         eqProcessor: CustomEqualizerAudioProcessor,
+        stereoProcessor: StereoControlsAudioProcessor,
         silenceProcessor: SilenceDetectorAudioProcessor,
         useAudioTrackPlaybackParams: Boolean,
     ) =
@@ -3823,6 +4001,7 @@ class MusicService :
                         // 2. Inject processor into audio pipeline
                         arrayOf(
                             eqProcessor,
+                            stereoProcessor,
                             silenceProcessor,
                         ),
                         SilenceSkippingAudioProcessor(2_000_000, 20_000, 256),
@@ -3976,6 +4155,7 @@ class MusicService :
 
     override fun onDestroy() {
         isRunning = false
+        clearAbLoop()
 
         try {
             unregisterReceiver(screenStateReceiver)
@@ -4009,20 +4189,18 @@ class MusicService :
         fadingPlayer?.let {
             try {
                 it.stop()
-                it.release()
+                releaseExoPlayer(it)
             } catch (e: Exception) {
                 Timber.tag(TAG).e(e, "Error releasing fading player")
             }
-            playerSilenceProcessors.remove(it)
         }
         fadingPlayer = null
         secondaryPlayer?.let {
             try {
-                it.release()
+                releaseExoPlayer(it)
             } catch (e: Exception) {
                 Timber.tag(TAG).e(e, "Error releasing secondary player")
             }
-            playerSilenceProcessors.remove(it)
         }
         secondaryPlayer = null
         isCrossfading = false
@@ -4040,6 +4218,9 @@ class MusicService :
     private fun releaseExoPlayer(player: ExoPlayer) {
         playerSilenceProcessors.remove(player)
         playerEqualizerProcessors.remove(player)?.let(equalizerService::removeAudioProcessor)
+        synchronized(playerStereoProcessors) {
+            playerStereoProcessors.remove(player)
+        }
         player.release()
     }
 

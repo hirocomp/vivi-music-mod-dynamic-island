@@ -51,12 +51,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import com.music.vivi.constants.LastSeenStarPromptVersionKey
+import com.music.vivi.constants.HasSeenViviPlusAnnouncementKey
 import com.music.vivi.constants.HasStarredRepoKey
 import com.music.vivi.ui.component.ActionPromptDialog
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +70,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -167,6 +170,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.music.vivi.constants.PauseListenHistoryKey
 import com.music.vivi.constants.PauseSearchHistoryKey
 import com.music.vivi.constants.PureBlackKey
+import com.music.vivi.constants.ModPureBlackEnabledKey
 import com.music.vivi.constants.SYSTEM_DEFAULT
 import com.music.vivi.constants.SelectedThemeColorKey
 import com.music.vivi.constants.SetupWizardCompletedKey
@@ -507,6 +511,14 @@ class MainActivity : ComponentActivity() {
         val (isSetupCompleted, onSetupCompletedChange) = rememberPreference(SetupWizardCompletedKey, defaultValue = initialSetupCompleted)
 
         val (lastSeenStarPromptVersion, setLastSeenStarPromptVersion) = rememberPreference(LastSeenStarPromptVersionKey, "")
+        val initialHasSeenViviPlusAnnouncement = remember {
+            dataStore.get(HasSeenViviPlusAnnouncementKey, false)
+        }
+        val (hasSeenViviPlusAnnouncement, setHasSeenViviPlusAnnouncement) =
+            rememberPreference(
+                HasSeenViviPlusAnnouncementKey,
+                initialHasSeenViviPlusAnnouncement
+            )
         val (hasStarredRepo) = rememberPreference(HasStarredRepoKey, false)
         val uriHandler = LocalUriHandler.current
         val currentVersion = BuildConfig.VERSION_NAME
@@ -522,8 +534,9 @@ class MainActivity : ComponentActivity() {
         }
 
         val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
-        val pureBlack = remember(pureBlackEnabled, useDarkTheme) {
-            pureBlackEnabled && useDarkTheme
+        val modPureBlackEnabled by rememberPreference(ModPureBlackEnabledKey, defaultValue = true)
+        val pureBlack = remember(pureBlackEnabled, modPureBlackEnabled, useDarkTheme) {
+            pureBlackEnabled && modPureBlackEnabled && useDarkTheme
         }
 
         val (selectedThemeColorInt) = rememberPreference(SelectedThemeColorKey, defaultValue = DefaultThemeColor.toArgb())
@@ -585,13 +598,42 @@ class MainActivity : ComponentActivity() {
             pureBlack = pureBlack,
             themeColor = themeColor,
         ) {
-            if (isSetupCompleted && lastSeenStarPromptVersion.isNotEmpty() && lastSeenStarPromptVersion != currentVersion && !hasStarredRepo && !isStarred) {
+            if (isSetupCompleted && !hasSeenViviPlusAnnouncement) {
+                AlertDialog(
+                    onDismissRequest = { setHasSeenViviPlusAnnouncement(true) },
+                    title = {
+                        Text(stringResource(R.string.vivi_plus_announcement_title))
+                    },
+                    text = {
+                        Text(stringResource(R.string.vivi_plus_announcement_message))
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                setHasSeenViviPlusAnnouncement(true)
+                                uriHandler.openUri("https://github.com/hirocomp/Vivi-Music-Mod")
+                            }
+                        ) {
+                            Text(stringResource(R.string.vivi_plus_announcement_open_repo))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = { setHasSeenViviPlusAnnouncement(true) }
+                        ) {
+                            Text(stringResource(android.R.string.ok))
+                        }
+                    }
+                )
+            }
+
+            if (isSetupCompleted && hasSeenViviPlusAnnouncement && lastSeenStarPromptVersion.isNotEmpty() && lastSeenStarPromptVersion != currentVersion && !hasStarredRepo && !isStarred) {
                 ActionPromptDialog(
                     title = "Support this Mod \u2B50",
                     onDismiss = { setLastSeenStarPromptVersion(currentVersion) },
                     onConfirm = {
                         setLastSeenStarPromptVersion(currentVersion)
-                        uriHandler.openUri("https://github.com/hirocomp/vivi-music-mod-dynamic-island")
+                        uriHandler.openUri("https://github.com/vivizzz007/vivi-music")
                     },
                     onCancel = { setLastSeenStarPromptVersion(currentVersion) },
                     content = {
@@ -618,7 +660,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            if (isSetupCompleted && showThankYouDialog) {
+            if (isSetupCompleted && hasSeenViviPlusAnnouncement && showThankYouDialog) {
                 ActionPromptDialog(
                     title = "Thank You!",
                     onDismiss = { gitHubViewModel.dismissThankYouDialog() },
@@ -1143,11 +1185,13 @@ class MainActivity : ComponentActivity() {
 
                             if (!showRail && currentRoute != "wrapped" && currentRoute != "update" && currentRoute != "listen_together/chat") {
                                 Box {
-                                    BottomSheetPlayer(
-                                        state = playerBottomSheetState,
-                                        navController = navController,
-                                        pureBlack = pureBlack
-                                    )
+                                    if (currentRoute != "settings/mod/car") {
+                                        BottomSheetPlayer(
+                                            state = playerBottomSheetState,
+                                            navController = navController,
+                                            pureBlack = pureBlack
+                                        )
+                                    }
 
                                     val snackbarBottomPadding = remember(bottomInset, shouldShowNavigationBar, slimNav) {
                                         var bottom = bottomInset
@@ -1220,7 +1264,7 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                             } else {
-                                if (currentRoute != "wrapped" && currentRoute != "update" && currentRoute != "listen_together/chat") {
+                                if (currentRoute != "wrapped" && currentRoute != "update" && currentRoute != "listen_together/chat" && currentRoute != "settings/mod/car") {
                                     BottomSheetPlayer(
                                         state = playerBottomSheetState,
                                         navController = navController,
