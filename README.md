@@ -5,11 +5,8 @@
   <br>
   </a>
   <br>
-  <h1 style="border: none; text-decoration: none;">VIVI Music</h1>
-  <h3>More Than Just Music — Your Ultimate Audio Experience</h3>
-
-  
-<p>
+<h1 style="border: none; text-decoration: none;">Vivi Music Plus</h1>
+  <h3>More Than Just Music — Your Complete Audio Experience</h3><p>
   <a href="https://github.com/hirocomp/vivi-music-mod-dynamic-island/releases/latest">
     <img src="https://img.shields.io/github/v/release/hirocomp/vivi-music-mod-dynamic-island?style=for-the-badge&label=Latest%20Build&color=4CAF50" alt="Latest Build">
   </a>
@@ -22,39 +19,19 @@
   <a href="LICENSE">
     <img src="https://img.shields.io/github/license/vivizzz007/vivi-music?style=for-the-badge" alt="License">
   </a>
-</p>
-
-</div>
-
-<hr>
-
-<h2>🎵 About the Mod</h2>
-
-<table align="center" width="100%">
+</p></div><hr><h2>🎵 About the Mod</h2><table align="center" width="100%" cellpadding="8" cellspacing="0">
   <tr valign="middle">
-    <td width="60%" align="left">
-      <p>✨ This is a modified version of the <b>VIVI Music</b> application engineered to bring <b>Dynamic Island support</b> to selected Android devices. Powered by a responsive design engine, it makes your system treat VIVI Music as a native compatible app without requiring root access.</p>
-      <p>Enjoy all the core features of VIVI Music—such as ad-free streaming, Material You dynamic theming, synced lyrics, and local caching—while unlocking system-level Dynamic Island popups on supported Chinese and Global ROMs.</p>
-      <blockquote>
-        <b>🎵 Your music, your aesthetic, now with Dynamic Island integration.</b>
-      </blockquote>
+    <td width="62%" align="left">
+      <p>✨ <b>Vivi Music Plus</b> takes <b>VIVI Music</b> beyond Dynamic Island support. It combines ad-free streaming with smarter playback, advanced audio controls, synchronized and translated lyrics, playlist discovery, listening insights, and deep customization.</p>
+      <p><b>🎵 One app. More ways to enjoy your music.</b></p>
     </td>
-    <td width="40%" align="center">
-      <p>🛡️ <b>100% Privacy-First</b><br><small>Completely local database. Absolutely zero trackers, analytics, or background telemetry.</small></p>
-      <hr width="80%">
-      <p>🧩 <b>Dynamic Island</b><br><small>Seamless integration with system-level interactive music notifications.</small></p>
-      <hr width="80%">
-      <p>🚀 <b>Root-Free</b><br><small>Works out of the box on compatible stock firmware without complex modifications.</small></p>
+    <td width="38%" align="left">
+      <p>🛡️ <b>Privacy-First</b> — Local data, no trackers or analytics.</p>
+      <p>🎛️ <b>Advanced Audio</b> — AutoEq, custom EQ, stereo balance, and Bluetooth profiles.</p>
+      <p>🚀 <b>Root-Free</b> — No root required for supported features.</p>
     </td>
   </tr>
-</table>
-
-
-<hr>
-
-<h2>📱 Compatibility Matrix & Supported OS</h2>
-
-<table align="center" width="100%">
+</table><hr><h2>📱 Compatibility Matrix & Supported OS</h2><p>This matrix describes Dynamic Island-style system integration compatibility. Other Vivi Music Plus features are available independently of this device-specific integration.</p><table align="center" width="100%">
   <tr>
     <th align="center">Device / ROM</th>
     <th align="center">Global ROM</th>
@@ -111,61 +88,9 @@
      height="32">
     </td>
   </tr>
-</table>
-
-<blockquote>
+</table><blockquote>
   <p><strong>Help improve accuracy:</strong> If your device doesn't work even though it's listed as supported, please report it in Issues.</p>
-</blockquote>
-
-
-
-
-## 🎧・MOD VARIANTS GUIDE
-
-> ✨ **One mod, three variants, more compatibility!**
->
-> All variants are designed to enable **Dynamic Island-style music features**, including music pop-ups and capsule controls. The difference is the music player package identity each variant uses to achieve compatibility with different devices.
-
----
-
----
-
-### ⚙️・HOW DOES IT WORK?
-
-Your device may recognize music apps differently depending on their package identity.
-
-Each variant makes Vivi Music use a different music player identity, allowing your device to recognize it as a compatible app and provide its **Dynamic Island-style features**, such as:
-
-- 🏝️ Dynamic Island-style music pop-ups.
-- 🎶 Music capsule controls.
-- 🎨 System-integrated music notifications.
-
->The best variant depends on which music player identities your device supports.
-
-### ⚠️・IMPORTANT UPDATE
-
-> 🔄 **V2 has been updated!**
->
-> Due to compatibility reasons, V2 now uses **QQ Music instead of Apple Music**.
->
-> | Variant | Package Identity | Status |
-> |:---:|:---|:---:|
-> | 🟢 V1 | Spotify | ✅ Unchanged |
-> | 🔵 V2 | QQ Music | 🔄 Updated |
-> | 🟣 V3 | Luna Music | ✅ Unchanged |
-
----
-
-
-> 🚀 **Having trouble?** If Dynamic Island-style features don't work with one variant, try another! Compatibility depends on your device and its supported music player integrations.
-
-
-
-<hr>
-
-<h2>✨ Core Features</h2>
-
-<table align="center" width="100%">
+</blockquote><h2>✨ Core Features</h2><table align="center" width="100%">
   <tr valign="top">
     <td width="50%">
       <h3>🧩 Dynamic Island Integration</h3>
@@ -178,36 +103,61 @@ Each variant makes Vivi Music use a different music player identity, allowing yo
       <h3>🎨 Expressive UI & Design</h3>
       <ul>
         <li><b>Dynamic Material You:</b> Beautiful adaptive colors that shift to match your playing album art.</li>
-        <li><b>Modern Architecture:</b> Sleek layouts engineered with Android's latest Material 3 guidelines.</li>
+        <li><b>AMOLED Mode:</b> Pure-black visuals for a clean, immersive listening experience.</li>
       </ul>
     </td>
   </tr>
   <tr valign="top">
     <td width="50%">
-      <h3>🎵 Advanced Streaming</h3>
+      <h3>🎵 Advanced Playback & Discovery</h3>
       <ul>
-        <li><b>Full Catalog Integration:</b> Stream any song from YouTube and YT Music, completely ad-free.</li>
-        <li><b>Background Playback:</b> High-quality continuous playback with full notification controls.</li>
+        <li><b>Smart Playback:</b> A-B looping, timestamp bookmarks, smart crossfade, and silence skipping.</li>
+        <li><b>Music Discovery:</b> Quick Picks, Forgotten Favorites, playlist search, sorting, and duplicate-track removal.</li>
       </ul>
     </td>
     <td width="50%">
-      <h3>🛡️ 100% Privacy</h3>
+      <h3>🎚️ Audio & Personalization</h3>
       <ul>
-        <li><b>Zero Data Collection:</b> No trackers, no telemetry, and no analytics.</li>
-        <li><b>Local Security:</b> All user libraries, preferences, and downloads remain private on your device.</li>
+        <li><b>Advanced Equalizer:</b> Searchable AutoEq headphone profiles, editable sliders, and automatic Bluetooth-device EQ.</li>
+        <li><b>Custom Listening:</b> Stereo balance, mono downmix, and local title, artist, and artwork overrides.</li>
       </ul>
     </td>
   </tr>
-</table>
-
-<br>
-
-
-<h2>🚗 Android Auto Setup</h2>
-
-<p>If VIVI Music doesn't appear in Android Auto:</p>
-
-<ol>
+  <tr valign="top">
+    <td width="50%">
+      <h3>💬 Lyrics & Listening Insights</h3>
+      <ul>
+        <li><b>Enhanced Lyrics:</b> Translated and romanized synchronized lyrics with shareable lyric cards.</li>
+        <li><b>Vivi Wrapped:</b> Listening insights that help you look back on your music.</li>
+      </ul>
+    </td>
+    <td width="50%">
+      <h3>🚗 Everyday Convenience</h3>
+      <ul>
+        <li><b>Car Mode:</b> Large, easy-to-use controls while on the road.</li>
+        <li><b>Smart Maintenance:</b> Cache limits and cleanup, weekly automatic backups, and centralized Mod Settings.</li>
+      </ul>
+    </td>
+  </tr>
+</table><h2>🧰・MORE PLUS FEATURES</h2><ul>
+  <li><b>🎧 A-B Section Looping & Bookmarks:</b> Repeat any section of a track and save timestamp bookmarks for quick access.</li>
+  <li><b>🎚️ AutoEq Profiles:</b> Search headphone profiles and fine-tune them with editable equalizer sliders.</li>
+  <li><b>🔊 Stereo Controls:</b> Adjust left/right balance or switch to mono downmix.</li>
+  <li><b>📊 Vivi Wrapped:</b> Explore personalized listening insights.</li>
+  <li><b>🌍 Enhanced Lyrics:</b> Follow translated and romanized synchronized lyrics, and create shareable lyric cards.</li>
+  <li><b>🖼️ Local Metadata Overrides:</b> Customize track titles, artist names, and artwork locally.</li>
+  <li><b>📱 Bluetooth EQ:</b> Automatically apply EQ profiles for Bluetooth devices or assign a profile directly from the Equalizer menu.</li>
+  <li><b>🖤 AMOLED Pure-Black Mode:</b> Enjoy a true-black interface.</li>
+  <li><b>🚘 Car Mode:</b> Switch to a driving-friendly layout with large controls.</li>
+  <li><b>🎶 Smart Playback:</b> Use smart crossfade and silence skipping for a smoother listening flow.</li>
+  <li><b>🧹 Library Cleanup:</b> Remove duplicate tracks and manage cache limits with automatic cleanup.</li>
+  <li><b>🔎 Playlist Tools:</b> Search and sort playlists with ease.</li>
+  <li><b>✨ Quick Picks & Forgotten Favorites:</b> Rediscover music and find something to play faster.</li>
+  <li><b>💾 Automatic Backups:</b> Keep weekly backups of your data.</li>
+  <li><b>⚙️ Mod Settings:</b> Manage all mod toggles from one central place.</li>
+  <li><b>🐛 Community Feedback:</b> Submit bug reports and feature suggestions directly through GitHub.</li>
+</ul>
+<br><h2>🚗 Android Auto Setup</h2><p>If Vivi Music Plus doesn't appear in Android Auto:</p><ol>
   <li>Open <strong>Android Auto</strong> on your phone</li>
   <li>Tap the <strong>hamburger menu</strong> (three lines) and go to <strong>Settings</strong></li>
   <li>Scroll to the bottom and tap the <strong>version number</strong> multiple times to enable Developer Settings</li>
@@ -215,46 +165,14 @@ Each variant makes Vivi Music use a different music player identity, allowing yo
   <li>Select <strong>Developer settings</strong></li>
   <li>Enable <strong>Unknown sources</strong></li>
   <li>Restart Android Auto and connect to your car</li>
-</ol>
-
-<hr>
-
-<h2>🛡️ Privacy & Data Collection</h2>
-
-<p>At <strong>VIVI Music</strong>, your privacy is our top priority. We believe that your music and data belong exclusively to you.</p>
-
-<ul>
+</ol><hr><h2>🛡️ Privacy & Data Collection</h2><p>At <strong>Vivi Music Plus</strong>, your privacy is our top priority. We believe that your music and data belong exclusively to you.</p><ul>
   <li><strong>Zero Data Collection:</strong> We do <strong>not</strong> collect, store, or share any of your personal information, usage habits, or listening history.</li>
   <li><strong>100% Local:</strong> All your settings, downloaded tracks, and offline caches are stored securely on your device.</li>
   <li><strong>No Tracking:</strong> There are no hidden trackers, analytics, or background services monitoring your activity.</li>
-</ul>
-
-<hr>
-
-<h2>📜 Disclaimer</h2>
-
-<p>This project and its contents are <strong>not affiliated with, funded, authorized, endorsed by, or in any way associated with</strong> the original VIVI Music developers, YouTube, Google LLC, Apple, Spotify, or any device manufacturer.</p>
-
-<p>Any trademark, service mark, trade name, or other intellectual property rights used in this project are owned by their respective owners.</p>
-
-<p>This software is provided <strong>as-is</strong>, without any warranty.</p>
-
-<hr>
-
-<h2>📄 License & Source Code Notice</h2>
+</ul><hr><h2>📜 Disclaimer</h2><p>This project and its contents are <strong>not affiliated with, funded, authorized, endorsed by, or in any way associated with</strong> the original VIVI Music developers, YouTube, Google LLC, Apple, Spotify, or any device manufacturer.</p><p>Any trademark, service mark, trade name, or other intellectual property rights used in this project are owned by their respective owners.</p><p>This software is provided <strong>as-is</strong>, without any warranty.</p><hr><h2>📄 License & Source Code Notice</h2>
 <p>This project is based on the open-source <a href="https://github.com/vivizzz007/vivi-music">VIVI Music</a> project. Original copyright notices are retained, and the full modified source code is provided in this repository under the same license terms (GPL-3.0).</p>
-<p>If you copy, adapt, or reuse any part of the source code, you must adhere to the guidelines outlined in the <a href="rules.md">rules.md</a> file.</p>
-
-<hr>
-
-<div align="center">
-
-  <h2>🙏 Special Thanks & Credits</h2>
-
-  <p>VIVI Music and its modifications are built upon the foundation of amazing open-source projects and developers:</p>
-  <br>
-
-  <table border="0" cellpadding="10" cellspacing="0" width="90%">
+<p>If you copy, adapt, or reuse any part of the source code, you must adhere to the guidelines outlined in the <a href="rules.md">rules.md</a> file.</p><hr><div align="center">  <h2>🙏 Special Thanks & Credits</h2>  <p>Vivi Music Plus is built upon the foundation of the original VIVI Music project and other amazing open-source projects and developers:</p>
+  <br>  <table border="0" cellpadding="10" cellspacing="0" width="90%">
     <tr valign="top">
       <td width="40%" align="left">
         <b>💡 Special Thanks</b>
@@ -274,9 +192,6 @@ Each variant makes Vivi Music use a different music player identity, allowing yo
         </ul>
       </td>
     </tr>
-  </table>
+  </table>  <br>
+  <p align="center"><strong>Made with ❤️ for music lovers everywhere</strong></p>  
 
-  <br>
-  <p align="center"><strong>Made with ❤️ for music lovers everywhere</strong></p>
-  <p align="center">⭐ Star this mod and the original repo if you enjoy VIVI Music!</p>
-</div>
